@@ -8,7 +8,7 @@ import { Avatar } from "./visuals";
 
 const time = (date:string) => new Intl.DateTimeFormat("ja-JP",{hour:"2-digit",minute:"2-digit"}).format(new Date(date.endsWith("Z") || /[+-][0-9]{2}:[0-9]{2}$/.test(date) ? date : date + "Z"));
 
-export function Chat({user,target,go}: {user:User; target:PublicPersona|null; go:(page:Section)=>void}) {
+export function Chat({user,target,go,provider}: {user:User; target:PublicPersona|null; go:(page:Section)=>void; provider?:string}) {
   const query = target ? "?target=" + encodeURIComponent(target.id) : "";
   const remote = useRemote<ChatMessage[]>("/chats" + query);
   const [draft, setDraft] = useState("");
@@ -43,7 +43,7 @@ export function Chat({user,target,go}: {user:User; target:PublicPersona|null; go
   return <>
     <Title label="MY TALK" title={target ? name + "の分身と話す" : "2026年の自分と話す"} description="記録された思い出や価値観をもとに、分身AIが応答します。" />
     {!remote.result ? <LoadState issue={remote.issue} retry={remote.retry} /> : <section className="panel chat">
-      <header className="chat-head"><Avatar name={name} image={target?.profile.avatar || (!target ? user.profile.avatar : undefined)} /><div><b>{name}の分身</b><small>2026年の分身AI</small></div>
+      <header className="chat-head"><Avatar name={name} image={target?.profile.avatar || (!target ? user.profile.avatar : undefined)} /><div><b>{name}の分身</b><small>{provider === "adaption" ? "2026年の分身AI · Adaption Stack（RAG）" : "2026年の分身AI"}</small></div>
       <button className="icon-button" aria-label="チャット履歴を削除" disabled={busy || !remote.result.length} onClick={() => setClearing(true)}><Trash2 size={19} /></button></header>
       <div className="thread" ref={thread} role="log" aria-label="会話履歴">
         {!remote.result.length && !pending && <div className="empty"><Sparkles size={26} /><p>どんなことを聞いてみたいですか？</p><button className="button secondary" onClick={() => void send("2026年に挑戦したことを教えて。")}>2026年に挑戦したことを聞く</button></div>}

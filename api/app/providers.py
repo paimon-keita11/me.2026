@@ -3,6 +3,7 @@ from typing import Protocol
 
 import httpx
 
+from .adaption_provider import AdaptionPersonaProvider
 from .content import EMOTIONS
 
 PERSONA_MODE = os.getenv("PERSONA_PROVIDER", "mock")
@@ -97,4 +98,5 @@ class LocalEmotionProvider:
 
 
 persona_provider = LocalPersonaProvider() if PERSONA_MODE == "local" else MockPersonaProvider()
+adaption_persona_provider = AdaptionPersonaProvider(TIMEOUT)
 emotion_provider = LocalEmotionProvider() if EMOTION_MODE == "local" else MockEmotionProvider()

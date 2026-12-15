@@ -32,3 +32,11 @@
 | 依存関係監査 | npm audit、pip-auditともに既知の脆弱性検出なし。 |
 
 ブラウザー再読込でログイン画面が再表示される不具合を修正し、E2Eで再発防止を確認した。FastAPIテストの実行時にStarletteのTestClientがhttpxに関する非推奨警告を出す。アプリの実行とテスト結果への影響は確認されなかった。以上の機能テスト範囲で、未解決の再現性のある不具合は確認されなかった。
+
+
+## Adaption Stack連携
+
+- Issue #3の人格チャットに Adaption Stack のプロバイダーを追加。設定値は `stack/gemma-4-26b-a4b-it-1`。Stack内の架空会話例はRAGで書き方だけを参照し、2026年の本人に関する事実は認可済みのPostgreSQLデータに基づける。
+- 実APIでStack IDを一覧確認。検索を必須にした初回リクエストはサービス側エラーとなった。file_searchのみを許可した自動選択の呼び出しでは、検索1回・取得2件と日本語の応答を確認。
+- 分離したCompose環境でEdge、Kong、FastAPI、Adaption、PostgreSQLを通るチャットを確認。架空の思い出の引用、未登録の経験と2027年の経験が記録にない旨の回答、再読み込み後の履歴、別アカウントに履歴が見えないことを確認。
+- オフラインAPIテスト34件、モック構成で既存のEdgeテスト4件が通過。既定はmockのまま。Adaptionでチャットする環境では `PERSONA_PROVIDER=adaption` を指定する。

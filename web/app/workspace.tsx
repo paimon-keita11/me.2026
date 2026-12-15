@@ -117,7 +117,7 @@ export default function Workspace() {
         {user && <>
           {section === "memories" && <Memories key={reading || "list"} initialId={reading} items={items} update={setItems} createNow={editNew} closeCreate={() => setEditNew(false)} />}
           {section === "interview" && <Interview onCreated={next => { setUser(next); go("chat"); }} />}
-          {section === "chat" && <Chat key={target?.id || "self"} user={user} target={target} go={go} />}
+          {section === "chat" && <Chat key={target?.id || "self"} user={user} target={target} go={go} provider={health?.persona_provider} />}
           {section === "discover" && <Discover onChat={person => { setTarget(person); go("chat"); }}
             onEncounter={person => { setTarget(person); go("encounters"); }} />}
           {section === "encounters" && <Encounters user={user} initial={target} openSettings={() => go("account")} />}

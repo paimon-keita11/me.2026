@@ -254,8 +254,9 @@ def ranked_memories(items, text):
     return (matching or (items if any(word in folded for word in relevant) else []))[:4]
 
 
-async def reply(persona, items, history, text, emotion):
-    return await asyncio.wait_for(providers.persona_provider.generate_reply(
+async def reply(persona, items, history, text, emotion, *, chat=False):
+    provider = providers.adaption_persona_provider if chat and providers.PERSONA_MODE == "adaption" else providers.persona_provider
+    return await asyncio.wait_for(provider.generate_reply(
         persona, items, history, text, emotion), timeout=providers.TIMEOUT)
 
 
@@ -301,7 +302,7 @@ async def chat_send(data: schemas.ChatInput, user=AUTH, db=DB):
     db.commit()
     emotion = await analyze(data.message)
     try:
-        result = await reply(context, inputs, context_history, data.message, emotion)
+        result = await reply(context, inputs, context_history, data.message, emotion, chat=True)
     except PROVIDER_ERRORS:
         raise HTTPException(503, "AIの応答を取得できませんでした。時間をおいてお試しください。")
     lock_user(db, user.id)
