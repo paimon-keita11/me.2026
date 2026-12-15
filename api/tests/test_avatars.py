@@ -70,7 +70,7 @@ def test_v2_single_photo_contract_and_no_asset_authorization(monkeypatch):
             return httpx.Response(200, content=image)
         assert request.headers["authorization"] == "Bearer fake-provider-key"
         if request.url.path == perfect_corp.TEMPLATES:
-            return httpx.Response(200, json={"status": 200, "data": {"templates": [{"id": "style", "name": "Style"}]}})
+            return httpx.Response(200, json={"status": 200, "data": {"templates": [{"id": "style", "title": "Style"}]}})
         if request.url.path == perfect_corp.FILE:
             return httpx.Response(200, json={"status": 200, "data": {"files": [
                 {"file_id": "file", "requests": [{"method": "PUT", "url": f"https://{asset_host}/upload"}]},
@@ -89,7 +89,7 @@ def test_v2_single_photo_contract_and_no_asset_authorization(monkeypatch):
 
     async def run():
         provider = perfect_corp.PerfectCorp()
-        assert (await provider.templates())[0]["id"] == "style"
+        assert await provider.templates() == [{"id": "style", "name": "Style"}]
         assert await provider.start(image, "style") == "one"
         status, output = await provider.poll("one")
         assert status == "ready" and output.startswith(b"\xff\xd8")

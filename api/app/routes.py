@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from . import providers, schemas
+from .community_routes import exclusions
 from .content import questions, seed_demo
 from .db import Encounter, Memory, Message, Room, User, get_db, iso_now, now
 from .security import COOKIE, charge, current_user, end_session, lock_user, password_hash, sign_in, verify_password
@@ -216,13 +217,14 @@ def publication(data: schemas.Publication, user=AUTH, db=DB):
 
 @router.get("/personas")
 def discover(user=AUTH, db=DB):
-    other_users = db.scalars(select(User).where(User.listed.is_(True), User.id != user.id).order_by(User.handle))
+    blocked, _ = exclusions(db, user.id)
+    other_users = db.scalars(select(User).where(User.listed.is_(True), User.id.not_in(blocked | {user.id})).order_by(User.handle))
     return [public_details(db, item, user) for item in other_users]
 
 
 def target_for(db, user, target_id, encounter=False):
     target = db.get(User, target_id, populate_existing=True)
-    if not target or not target.persona:
+    if not target or not target.persona or (target.id != user.id and target.id in exclusions(db, user.id)[0]):
         raise missing()
     if encounter:
         if user.id == target.id or publication_mode(user) != "encounters" or publication_mode(target) != "encounters":

@@ -87,7 +87,7 @@ class PerfectCorp:
         templates = data.get("templates")
         if not isinstance(templates, list):
             raise PerfectCorpError("Missing templates in Perfect Corp response")
-        return [{"id": item["id"], "name": item.get("name") or item["id"]} for item in templates
+        return [{"id": item["id"], "name": item.get("title") or item["id"]} for item in templates
                 if isinstance(item, dict) and isinstance(item.get("id"), str)]
 
     async def start(self, photo, template):

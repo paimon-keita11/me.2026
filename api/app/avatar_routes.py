@@ -88,24 +88,29 @@ async def generate(data: GenerateAvatar, user=AUTH, db=DB):
     ))
     if recent >= DAILY_LIMIT:
         raise HTTPException(429, "アバター生成の上限に達しました。")
+    provider = None
     if AVATAR_MODE == "perfect_corp":
         if db.bind.dialect.name == "postgresql":
             db.execute(text("SELECT pg_advisory_xact_lock(5072026)"))
         budget = db.get(AvatarBudget, 1) or AvatarBudget(id=1, used=0)
         if budget.used >= LIVE_LIMIT:
             raise HTTPException(429, "実画像生成の許可枠に達しました。")
+        try:
+            provider = PerfectCorp()
+        except PerfectCorpError:
+            raise HTTPException(503, "Perfect Corpの接続設定を確認してください。")
         budget.used += 1
         db.add(budget)
     job = AvatarJob(owner=user.id, year=2026, provider=AVATAR_MODE, fingerprint=fingerprint, status="pending")
     db.add(job)
     db.commit()
 
-    if AVATAR_MODE == "mock":
+    if provider is None:
         job.image = mock_image(data.template)
         job.status = "ready"
     else:
         try:
-            job.external_id = await PerfectCorp().start(photo, data.template)
+            job.external_id = await provider.start(photo, data.template)
         except PerfectCorpError:
             job.status = "failed"
             db.commit()

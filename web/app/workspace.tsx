@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, ArrowUpRight, AudioLines, BarChart3, CalendarDays, ChevronRight, Compass, Database, House, LogIn, Menu, Moon, Orbit, Plus, Sparkles, Sun, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, AudioLines, BarChart3, CalendarDays, ChevronRight, Compass, Database, HeartHandshake, House, LogIn, Menu, Moon, Orbit, Plus, Sparkles, Sun, UserRound, UsersRound, X } from "lucide-react";
 import { api, DEMOS, errorText, Health, Memory, previewMemories, PublicPersona, RequestError, Section, User } from "./data";
 import { Avatar, Capsule, categoryIcons } from "./visuals";
 import { Account, Chat, Discover, Encounters, Interview, Memories, Report } from "./views";
 import { Modal } from "./ui";
+import { CommunityProfiles, CommunityRecommendations } from "./community";
 
 const navigation = [
   ["home", "ホーム", House], ["memories", "思い出", CalendarDays], ["interview", "分身をつくる", Sparkles],
   ["chat", "マイトーク", AudioLines], ["discover", "分身を探索", Compass], ["encounters", "AI同士の交流", UsersRound],
-  ["report", "年間レポート", BarChart3], ["account", "マイページ", UserRound],
+  ["recommendations", "仲間を探す", HeartHandshake], ["report", "年間レポート", BarChart3],
+  ["community", "年度プロフィール", UserRound], ["account", "マイページ", UserRound],
 ] as const;
 
 export default function Workspace() {
@@ -122,6 +124,8 @@ export default function Workspace() {
             onEncounter={person => { setTarget(person); go("encounters"); }} />}
           {section === "encounters" && <Encounters user={user} initial={target} openSettings={() => go("account")} />}
           {section === "report" && <Report />}
+          {section === "community" && <CommunityProfiles />}
+          {section === "recommendations" && <CommunityRecommendations configure={() => go("community")} />}
           {section === "account" && <Account user={user} memories={items} update={setUser} signedOut={signedOut} />}
         </>}
       </main>
@@ -166,7 +170,7 @@ function Dashboard({user, items, go, add, openMemory}: {user:User|null; items:Me
   return <>
     <div className="page-intro"><p className="overline"><span /> MY TIME CAPSULE</p>
       <h1>{user ? user.profile.name + "さん、こんにちは。" : "あなたの2026年"}</h1>
-      <p>今のあなたを形づくった日々を、未来のあなたへ。</p>
+      <p>2026年の自分を知り、未来の仲間と出会う。</p>
     </div>
     <div className="dashboard-top">
       <section className="hero"><Capsule /><div className="hero-copy">

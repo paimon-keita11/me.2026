@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .avatar_routes import MAX_AVATAR_BODY, router as avatar_router
+from .community_routes import router as community_router, seed_catalog_community
 from .content import DEMOS, seed_demo
 from .db import SessionLocal, User
 from .routes import router
@@ -25,12 +26,13 @@ async def lifespan(_app):
     if ENABLE_DEMO:
         with SessionLocal() as db:
             for handle in DEMOS:
-                if not db.scalar(select(User.id).where(User.handle == f"sample-{handle}")):
-                    try:
-                        with db.begin_nested():
-                            seed_demo(db, handle, catalog=True)
-                    except IntegrityError:
-                        pass
+                try:
+                    with db.begin_nested():
+                        sample = db.scalar(select(User).where(User.handle == f"sample-{handle}"))
+                        sample = sample or seed_demo(db, handle, catalog=True)
+                        seed_catalog_community(db, sample)
+                except IntegrityError:
+                    pass
             db.commit()
     yield
 
@@ -39,6 +41,7 @@ app = FastAPI(title="me.2026", version="1.0.0", lifespan=lifespan,
               docs_url="/api/v1/docs", openapi_url="/api/v1/openapi.json")
 app.include_router(router)
 app.include_router(avatar_router)
+app.include_router(community_router)
 
 
 @app.get("/api/v1/health")

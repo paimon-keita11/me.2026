@@ -2,7 +2,7 @@ import os
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, LargeBinary, String, UniqueConstraint, create_engine, event
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, LargeBinary, String, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 URL = os.getenv("DATABASE_URL", "sqlite:///./me2026.db")
@@ -97,6 +97,32 @@ class AvatarBudget(Base):
     __tablename__ = "avatar_budget"
     id: Mapped[int] = mapped_column(primary_key=True)
     used: Mapped[int]
+
+
+class CommunityProfile(Record, Owned, Base):
+    __tablename__ = "community_profiles"
+    __table_args__ = (UniqueConstraint("owner", "year"),
+                      Index("ix_community_profiles_eligibility", "year", "visible", "recommend"))
+    year: Mapped[int]
+    data: Mapped[dict] = mapped_column(JSON)
+    diagnosis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    visible: Mapped[bool]
+    recommend: Mapped[bool]
+
+
+class SocialLink(Record, Owned, Base):
+    __tablename__ = "social_links"
+    site: Mapped[str] = mapped_column(String(20))
+    url: Mapped[str] = mapped_column(String(500))
+    public: Mapped[bool]
+    updated_at: Mapped[str] = mapped_column(String(40))
+
+
+class Relationship(Base):
+    __tablename__ = "relationships"
+    owner: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    target: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    action: Mapped[str] = mapped_column(String(12))
 
 
 class Usage(Record, Owned, Base):

@@ -31,6 +31,16 @@
 - `GET /avatars`、`GET /avatars/{id}`、`GET /avatars/{id}/image`、`DELETE /avatars/{id}` は所有者だけが利用できます。
 - 画像作成ルートだけに大きいペイロード枠を設定し、生成回数はKongとAPIで制限します。
 
+### 年度プロフィール・SNS・レコメンド
+
+- `GET /community/me` は登録年度、`GET /community/me/{year}` と `PUT /community/me/{year}` は所有者のスナップショットを取得・保存。
+- `/community/social` はSNSリンクの一覧と登録、`/community/social/{id}` は編集と削除。第三者には明示公開されたリンクのみ返す。
+- `GET /community/profiles/{id}` は公開プロフィール。許可された2026年の人物アバターは `GET /community/profiles/{id}/avatar` から取得。
+- `GET /community/diagnosis/questions`、`POST /community/me/{year}/diagnosis` は16問と判定結果。Adaption有効時は送信同意が必要。
+- `GET /community/recommendations?year=2026` は公開・参加済みの推薦候補を最大10件返す。サーバー側で30/25/20/15/10の重みで評価し、内部スコアを返さない。
+- `POST /community/recommendations/{id}/reason` は照合済みの公開情報だけを用いて理由の重点を調整。自分・非参加・ブロック・非表示を候補から除外する。
+- `GET /community/relationships` と `PUT /community/relationships/{user_id}` は `hide`、`block`、`clear` を管理する。
+
 ### Kong
 
 | 経路 | IP制限 |

@@ -12,7 +12,7 @@ from .db import AuthSession, Usage, User, get_db, now
 COOKIE = "me2026_session"
 SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 DAILY_LIMIT = max(1, int(os.getenv("DAILY_AI_REQUEST_LIMIT", "40")))
-RULES = {"chat": (10, 60), "encounter": (3, 60), "persona": (5, 3600)}
+RULES = {"chat": (10, 60), "encounter": (3, 60), "persona": (5, 3600), "analysis": (5, 3600), "recommend_reason": (4, 60)}
 
 
 def password_hash(password, salt=None):
