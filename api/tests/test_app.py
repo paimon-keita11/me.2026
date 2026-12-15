@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -269,6 +270,85 @@ def test_size_origin_and_validation(client):
     invalid_secret = "test-secret"
     result = client.post(PREFIX + "/auth/register", json={**data,"handle":"!!", "password":invalid_secret})
     assert result.status_code == 422 and invalid_secret not in result.text
+
+
+@pytest.fixture
+def adaption_chat(monkeypatch):
+    import adaption
+
+    monkeypatch.setattr(providers, "PERSONA_MODE", "adaption")
+    monkeypatch.setenv("ADAPTION_API_KEY", "synthetic-stack-key")
+    monkeypatch.setenv("ADAPTION_MODEL", "stack/gemma-4-26b-a4b-it-1")
+    real_client = adaption.AsyncAdaption
+    requests = []
+
+    def mock(handler):
+        async def transport(request):
+            requests.append(json.loads(request.content))
+            assert request.headers["authorization"] == "Bearer synthetic-stack-key"
+            assert request.url.path == "/api/v1/responses"
+            return handler()
+
+        def make_client(**kwargs):
+            assert kwargs["max_retries"] == 0
+            client = httpx.AsyncClient(transport=httpx.MockTransport(transport))
+            return real_client(http_client=client, **kwargs)
+
+        monkeypatch.setattr(adaption, "AsyncAdaption", make_client)
+        return requests
+
+    return mock
+
+
+def adaption_reply(answer):
+    return httpx.Response(200, json={
+        "id": "response-test", "object": "response", "created_at": 1750000000, "status": "completed",
+        "model": "stack/gemma-4-26b-a4b-it-1",
+        "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": answer}]}],
+    })
+
+
+def test_adaption_chat_isolates_private_records_and_history(client, adaption_chat):
+    requests = adaption_chat(lambda: adaption_reply('{"reply":"思い出したよ。","memory_refs":[1,99,true,1]}'))
+    owner = demo(client)
+    secret = create_memory(client, PRIVATE, public=False)
+    public = create_memory(client, PUBLIC, public=True)
+    own_message = "2026年の思い出 " + PRIVATE
+    result = client.post(PREFIX + "/chats/send", json={"message": own_message})
+    assert result.status_code == 200
+    assert result.json()[-1]["citations"] == [{"id": secret["id"], "title": PRIVATE}]
+    publish(client, [public["id"]], mode="chat")
+    observer = demo(client, "mina")
+    result = client.post(PREFIX + "/chats/send", json={"target": owner["id"], "message": "2026年の挑戦"})
+    assert result.status_code == 200
+    assert result.json()[-1]["citations"] == [{"id": public["id"], "title": PUBLIC}]
+
+    first, second = requests
+    assert first["model"] == second["model"] == "stack/gemma-4-26b-a4b-it-1"
+    assert not second["store"] and not second["agentic_memory"] and not second["self_improvement"]
+    assert second["tools"] == [{"type": "file_search"}] and second["tool_choice"] == "auto"
+    assert "架空の例" in second["instructions"] and "肯定も否定もせず" in second["instructions"]
+    public_input = json.loads(second["input"])
+    assert public_input["year"] == 2026 and public_input["profile"]["name"] == owner["profile"]["name"]
+    assert PRIVATE not in second["input"] and public_input["history"] == []
+    assert secret["id"] not in first["input"] and public["id"] not in second["input"]
+    assert "pronoun" not in public_input["profile"] and "avatar" not in public_input["profile"]
+    assert client.get(PREFIX + "/chats").json() == []
+    assert observer["id"] != owner["id"]
+
+
+@pytest.mark.parametrize("provider_reply", [
+    lambda: httpx.Response(429, json={"error": {"message": "synthetic-stack-key"}}),
+    lambda: adaption_reply(" "),
+    lambda: adaption_reply('{"reply":"partial"}'),
+])
+def test_adaption_chat_error_keeps_history_unchanged(client, adaption_chat, provider_reply):
+    requests = adaption_chat(provider_reply)
+    demo(client)
+    result = client.post(PREFIX + "/chats/send", json={"message": "2026年の経験"})
+    assert result.status_code == 503 and "synthetic-stack-key" not in result.text
+    assert client.get(PREFIX + "/chats").json() == []
+    assert len(requests) == 1
 
 
 def test_local_model_adapter_contract(monkeypatch):

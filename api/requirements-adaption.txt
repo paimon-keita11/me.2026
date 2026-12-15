@@ -1,0 +1,3 @@
+# Adaption SDK and environment-file support for the API and smoke check.
+adaption==0.21.0
+python-dotenv==1.2.2

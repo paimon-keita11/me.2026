@@ -36,7 +36,10 @@ jobs:
       - run: docker compose up --build -d --wait
       - run: npx playwright test
         working-directory: web
-      - run: docker compose restart gateway
+      - name: Restart Kong and wait for the stack
+        run: |
+          docker compose restart gateway
+          docker compose up -d --wait --wait-timeout 60
       - run: python3 infra/test_gateway.py
       - if: failure()
         run: docker compose logs --tail=100

@@ -59,17 +59,35 @@ npm run test:e2e
 Pop-Location
 
 docker compose restart gateway
+docker compose up -d --wait --wait-timeout 60
 py -3.12 infra/test_gateway.py
 ```
 
 Kongの検証は新規起動または再起動したゲートウェイを対象にします。KongはIP単位、FastAPIは利用者単位で制限します。Next.jsコンテナ経由で同じ送信元IPと認識されるアクセスは、ゲートウェイの枠を共有します。
 
-## AIモデルを接続する
+## Adaption Stackで人格チャットを使う
 
-1. Adaptionで用意した学習済みモデルを、自前の推論サーバーまたはアダプターに配置します。
-2. 人格と感情に対応する [HTTP契約](docs/api.md#モデルアダプター) を実装します。それぞれのプロバイダーを個別に切り替えられます。
-3. `.env` で `PERSONA_PROVIDER=local`、`PERSONA_MODEL_URL`、必要に応じて `PERSONA_MODEL_TOKEN` を設定します。感情も切り替える場合は `EMOTION_PROVIDER`、`EMOTION_MODEL_URL`、`EMOTION_MODEL_TOKEN` を改めます。
-4. `docker compose up -d api` でAPIに反映し、ヘルスチェックと架空の記録を使ったトークを確認します。Docker内から到達可能なURLを指定してください。
+AdaptionのInference Stack `stack/gemma-4-26b-a4b-it-1` を使います。ベースは `gemma-4-26b-a4b-it` です。RAGはStackに登録した `jp_persona_2026_roleplay` の `enhanced_prompt` と `enhanced_completion` を、架空の話し方・回答形式の例として検索します。本人の経験や価値観にはPostgreSQLの認可済みデータを使います。この経路はAutoScientistのLoRAをロードしません。
+
+1. Git対象外のルートの `.env` にある既存の `ADAPTION_API_KEY` を使い、`ADAPTION_MODEL=stack/gemma-4-26b-a4b-it-1` と `PERSONA_PROVIDER=adaption` を設定します。キーはFastAPIコンテナだけに渡します。
+2. `docker compose up --build -d --wait` で反映します。
+3. [ダッシュボード](http://localhost:3000) の「マイトーク」を開くと、チャットに「Adaption Stack（RAG）」と表示されます。架空のデモ記録で応答と参照した思い出を確認できます。
+
+有効化したチャットでは、認可済みの人格情報・選択された思い出・質問・直近最大6メッセージをAdaptionに送ります。会話履歴はPostgreSQLに保存し、Adaptionに応答の保存を要求しません。ツールはStackのデータセットを参照する `file_search` に限定し、MemoryとSelf-improvementをリクエスト側でも無効にします。応答取得に失敗した場合はエラーを返します。モックでチャットを動かすには `PERSONA_PROVIDER=mock` に戻してください。AI同士の交流と感情分析は従来の設定で動作します。[Responses API](https://docs.adaptionlabs.ai/api/python/resources/responses/methods/create) · [Stackのファイル検索](https://docs.adaptionlabs.ai/inference-stacks/key-concepts/#file-search)
+
+### Stackを単体で確認する
+
+```powershell
+Push-Location api
+python -m pip install -r requirements-adaption.txt
+python -m scripts.check_adaption --env-file ../.env --check-model
+python -m scripts.check_adaption --env-file ../.env --live
+Pop-Location
+```
+
+`--check-model` は利用可能モデルの照会です。`--live` は架空の設定で推論を1回実行し、回答と検索件数・取得行数を表示します。利用枠を消費する可能性があります。検索結果が0件なら、Stackに対象データセットが紐づき、指定の列で検索インデックスが利用可能か確認してください。環境変数が設定ファイルより優先されます。
+
+ローカルHTTPプロバイダーを使う場合は `PERSONA_PROVIDER=local`、`PERSONA_MODEL_URL`、必要に応じて `PERSONA_MODEL_TOKEN` を設定します。感情分析のHTTP契約は [API仕様](docs/api.md#モデルアダプター) を参照してください。
 
 ## 運用前に確認すること
 
