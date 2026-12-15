@@ -245,6 +245,15 @@ dd { margin-left:0; color:var(--sub); overflow-wrap:anywhere; }
 .chat-compose { display:flex; gap:9px; padding:13px; }
 .chat-compose input { flex:1; }
 .chat > .error { margin:8px 13px 0; }
+.community-year { align-items: end; }
+.community-year label { display: grid; gap: 6px; font-weight: 750; }
+.community-cards { margin-top: 20px; }
+.community-link { display: flex; align-items: center; gap: 10px; padding: 7px 0; flex-wrap: wrap; }
+.community-link a { display: inline-flex; align-items: center; gap: 5px; color: var(--tint-ink); }
+.community-links { flex-wrap: wrap; }
+.community-diagnosis, .community-public .panel-kicker { margin: 14px 0; }
+.community-score { grid-template-columns: 6rem minmax(0, 1fr) 25px; }
+.community-score progress { width: 100%; accent-color: #635bff; }
 .avatar-studio .form { margin-top: 14px; }
 .avatar-preview { width: 120px; height: 120px; object-fit: cover; border-radius: 16px; background: var(--tint); }
 .avatar-result { display: flex; gap: 14px; align-items: center; margin-top: 18px; }
