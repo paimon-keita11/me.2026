@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import os
 import secrets
@@ -15,10 +16,14 @@ DAILY_LIMIT = max(1, int(os.getenv("DAILY_AI_REQUEST_LIMIT", "40")))
 RULES = {"chat": (10, 60), "encounter": (3, 60), "persona": (5, 3600), "analysis": (5, 3600), "recommend_reason": (4, 60)}
 
 
+def password_digest(password, salt):
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1)
+
+
 def password_hash(password, salt=None):
     salt = salt or secrets.token_hex(16)
-    digest = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1)
-    return f"{salt}:{digest.hex()}"
+    digest = base64.urlsafe_b64encode(password_digest(password, salt)).decode("ascii")
+    return f"{salt}:b64:{digest}"
 
 
 DUMMY_PASSWORD_HASH = password_hash(secrets.token_hex(16))
@@ -26,8 +31,14 @@ DUMMY_PASSWORD_HASH = password_hash(secrets.token_hex(16))
 
 def verify_password(password, encoded):
     candidate = encoded or DUMMY_PASSWORD_HASH
-    valid = compare_digest(candidate, password_hash(password, candidate.split(":")[0]))
-    return bool(encoded and valid)
+    salt, _, stored = candidate.partition(":")
+    try:
+        digest = password_digest(password, salt)
+        expected = ("b64:" + base64.urlsafe_b64encode(digest).decode("ascii")
+                    if stored.startswith("b64:") else digest.hex())
+        return bool(encoded and compare_digest(stored.encode(), expected.encode()))
+    except ValueError:
+        return False
 
 
 def digest(token):

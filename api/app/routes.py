@@ -293,6 +293,8 @@ def chat_history(target: str | None = None, user=AUTH, db=DB):
 
 @router.post("/chats/send")
 async def chat_send(data: schemas.ChatInput, user=AUTH, db=DB):
+    if not user.persona:
+        raise HTTPException(409, "先に自分の分身AIを作成してください。")
     partner = target_for(db, user, data.target or user.id)
     charge(db, user, "chat")
     history = messages(db, chat_room(db, user, partner.id))

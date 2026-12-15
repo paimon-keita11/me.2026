@@ -82,6 +82,26 @@ def start(client, key="example-key"):
     return client.post(PREFIX + "/encounters/start", json={"target":other["id"], "theme":"2026年の挑戦", "request_key":key})
 
 
+def test_password_storage_fits_postgres_and_accepts_legacy_encoding():
+    from app.db import User
+    from app.security import password_digest, password_hash, verify_password
+
+    salt = "ab" * 16
+    stored = password_hash(PASSWORD, salt)
+    legacy = f"{salt}:{password_digest(PASSWORD, salt).hex()}"
+    assert len(stored) <= User.__table__.c.password.type.length
+    assert verify_password(PASSWORD, stored)
+    assert verify_password(PASSWORD, legacy)
+    assert not verify_password("wrong", stored)
+    assert not verify_password(PASSWORD, "invalid:hash")
+
+
+def test_chat_requires_own_persona(client):
+    viewer = register(client)
+    target = next(item for item in client.get(PREFIX + "/personas").json() if item["id"] != viewer["id"])
+    assert client.post(PREFIX + "/chats/send", json={"target":target["id"], "message":"こんにちは"}).status_code == 409
+
+
 def test_register_login_logout_delete_and_cookie(client):
     assert client.get(PREFIX + "/users/me").status_code == 401
     user = register(client)

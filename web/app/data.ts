@@ -41,6 +41,8 @@ export async function api<T>(path:string, method = "GET", body?:unknown, signal?
     throw new RequestError(0, "APIに接続できませんでした。接続を確認して、もう一度お試しください。");
   }
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith("/auth/"))
+      window.dispatchEvent(new Event("me2026:session-expired"));
     const result = await response.json().catch(() => null);
     const issues = result?.issues?.map((item:{message:string}) => item.message.replace(/^Value error, /, ""));
     const limited = "短時間に多くのリクエストが送信されました。しばらく待ってから再度お試しください。";

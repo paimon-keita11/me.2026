@@ -34,7 +34,13 @@ jobs:
         working-directory: web
       - run: docker compose config --quiet
       - run: docker compose up --build -d --wait
-      - run: npx playwright test
+      - run: npx playwright test --grep-invert @onboarding
+        working-directory: web
+      - name: Reset Kong rate limits before the onboarding tests
+        run: |
+          docker compose restart gateway
+          docker compose up -d --wait --wait-timeout 60
+      - run: npx playwright test --grep @onboarding
         working-directory: web
       - name: Restart Kong and wait for the stack
         run: |

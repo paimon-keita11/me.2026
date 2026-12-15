@@ -3,12 +3,14 @@ import binascii
 import hashlib
 import os
 from datetime import timedelta
-from typing import Literal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, text
 
+from .community_routes import snapshot
 from .db import AvatarBudget, AvatarJob, get_db, now
 from .perfect_corp import AVATAR_MODE, MAX_PHOTO, MOCK_STYLES, PerfectCorp, PerfectCorpError, image_jpeg, mock_image
 from .security import current_user, lock_user
@@ -25,6 +27,8 @@ class GenerateAvatar(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     consent: Literal[True]
+    year: int = Field(default=2026, ge=2026, le=2100)
+    regeneration_key: UUID | None = None
     template: str = Field(min_length=1, max_length=200)
     photo: str = Field(min_length=1, max_length=MAX_AVATAR_BODY - 1024)
 
@@ -57,10 +61,11 @@ async def list_templates(_user=AUTH):
 
 
 @router.get("")
-def list_avatars(user=AUTH, db=DB):
-    return [job_data(job) for job in db.scalars(select(AvatarJob).where(
-        AvatarJob.owner == user.id, AvatarJob.status != "deleted"
-    ).order_by(AvatarJob.created_at.desc()).limit(15))]
+def list_avatars(year: Annotated[int | None, Query(ge=2026, le=2100)] = None, user=AUTH, db=DB):
+    query = select(AvatarJob).where(AvatarJob.owner == user.id, AvatarJob.status != "deleted")
+    if year is not None:
+        query = query.where(AvatarJob.year == year)
+    return [job_data(job) for job in db.scalars(query.order_by(AvatarJob.created_at.desc()).limit(15))]
 
 
 @router.post("", status_code=202)
@@ -73,15 +78,20 @@ async def generate(data: GenerateAvatar, user=AUTH, db=DB):
         photo = image_jpeg(base64.b64decode(data.photo, validate=True), MAX_PHOTO, 4096)
     except (ValueError, binascii.Error) as error:
         raise HTTPException(422, f"写真を確認してください。{error}") from None
-    fingerprint = hashlib.sha256(photo + b"\0" + data.template.encode()).hexdigest()
+    content = photo + b"\0" + data.template.encode()
+    if data.regeneration_key:
+        content += b"\0" + data.regeneration_key.bytes
+    fingerprint = hashlib.sha256(content).hexdigest()
     lock_user(db, user.id)
+    if data.year != 2026 and not snapshot(db, user.id, data.year):
+        raise HTTPException(409, "先に対象年度のプロフィールを保存してください。")
     existing = db.scalar(select(AvatarJob).where(
-        AvatarJob.owner == user.id, AvatarJob.year == 2026, AvatarJob.provider == AVATAR_MODE,
+        AvatarJob.owner == user.id, AvatarJob.year == data.year, AvatarJob.provider == AVATAR_MODE,
         AvatarJob.fingerprint == fingerprint,
     ))
     if existing:
         if existing.status == "deleted":
-            raise HTTPException(409, "同じ写真とスタイルは使用済みです。別のスタイルを選んでください。")
+            raise HTTPException(409, "同じ写真とスタイルは使用済みです。再生成を選ぶか、別のスタイルを選んでください。")
         return job_data(existing)
     recent = db.scalar(select(func.count()).select_from(AvatarJob).where(
         AvatarJob.owner == user.id, AvatarJob.provider == AVATAR_MODE, AvatarJob.created_at >= now() - timedelta(days=1),
@@ -101,7 +111,7 @@ async def generate(data: GenerateAvatar, user=AUTH, db=DB):
             raise HTTPException(503, "Perfect Corpの接続設定を確認してください。")
         budget.used += 1
         db.add(budget)
-    job = AvatarJob(owner=user.id, year=2026, provider=AVATAR_MODE, fingerprint=fingerprint, status="pending")
+    job = AvatarJob(owner=user.id, year=data.year, provider=AVATAR_MODE, fingerprint=fingerprint, status="pending")
     db.add(job)
     db.commit()
 

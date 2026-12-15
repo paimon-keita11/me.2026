@@ -10,11 +10,14 @@ type InterviewMode = "quick" | "full";
 type InterviewData = {mode:InterviewMode; answers:Record<string,string>; pronoun:string; tone:string; year_goal:string};
 type InterviewResponse = {questions:string[]; draft:Partial<InterviewData>};
 
-export function Interview({onCreated}: {onCreated:(user:User)=>void}) {
+type InterviewActions = {onCreated:(user:User)=>void; openChat:()=>void; openHome:()=>void};
+
+export function Interview({firstRun, ...actions}: InterviewActions & {firstRun:boolean}) {
   const [mode, setMode] = useState<InterviewMode|null>(null);
   return <>
     <Title label="INTERVIEW" title="2026年の分身をつくる" description="あなたの言葉と記録から、今の自分を未来に残します。" />
-    {mode ? <InterviewFlow key={mode} mode={mode} leave={() => setMode(null)} onCreated={onCreated} /> :
+    {firstRun && !mode && <div className="notice"><span>まずは3問のインタビューから始められます。写真と診断は後から追加できます。</span><button className="text-link" onClick={actions.openHome}>後で作る</button></div>}
+    {mode ? <InterviewFlow key={mode} mode={mode} leave={() => setMode(null)} {...actions} /> :
       <div className="cards two">
         <article className="panel padded select-card"><span className="mini-icon"><Sparkles size={22} /></span><h2>クイックインタビュー</h2><p>3つの質問から、今年の挑戦や来年の目標を残す。</p><button className="button primary" onClick={() => setMode("quick")}>3問で始める <ArrowRight size={17} /></button></article>
         <article className="panel padded select-card"><span className="mini-icon"><PenLine size={22} /></span><h2>フルインタビュー</h2><p>20の基本質問と、回答に応じた6つの追加質問。</p><button className="button secondary" onClick={() => setMode("full")}>26問で始める <ArrowRight size={17} /></button></article>
@@ -24,13 +27,15 @@ export function Interview({onCreated}: {onCreated:(user:User)=>void}) {
 
 const creationStages = ["あなたの2026年を振り返っています", "思い出を整理しています", "あなたらしさを形にしています", "2026年のあなたが誕生しました"];
 
-function InterviewFlow({mode, leave, onCreated}: {mode:InterviewMode; leave:()=>void; onCreated:(user:User)=>void}) {
+type FlowProps = InterviewActions & {mode:InterviewMode; leave:()=>void};
+
+function InterviewFlow({mode, ...props}: FlowProps) {
   const remote = useRemote<InterviewResponse>("/personas/interview/" + mode);
   if (!remote.result) return <LoadState issue={remote.issue} retry={remote.retry} />;
-  return <InterviewEditor mode={mode} initial={remote.result} leave={leave} onCreated={onCreated} />;
+  return <InterviewEditor mode={mode} initial={remote.result} {...props} />;
 }
 
-function InterviewEditor({mode, initial, leave, onCreated}: {mode:InterviewMode; initial:InterviewResponse; leave:()=>void; onCreated:(user:User)=>void}) {
+function InterviewEditor({mode, initial, leave, onCreated, openChat, openHome}: FlowProps & {initial:InterviewResponse}) {
   const [data, setData] = useState<InterviewData>({mode, answers:{}, pronoun:"私", tone:"", year_goal:"", ...initial.draft});
   const [questions, setQuestions] = useState(initial.questions);
   const [index, setIndex] = useState(0);
@@ -58,21 +63,24 @@ function InterviewEditor({mode, initial, leave, onCreated}: {mode:InterviewMode;
     try {
       const result = await api<User>("/personas/create", "POST", data);
       await new Promise(resolve => setTimeout(resolve, Math.max(0, 1320 - (Date.now() - start))));
-      setCreated(result); setStage(3);
+      onCreated(result); setCreated(result); setStage(3);
     } catch (failure) {setStage(null); setError(errorText(failure));}
     finally {clearInterval(timer); setBusy(false);}
   }
 
   if (stage !== null) return <section className="hero creation"><Capsule /><div className="hero-copy">
     <p className="hero-label"><Sparkles size={16} /> 分身AIの作成</p><h2 role="status">{creationStages[stage]}</h2>
-    {created && <button className="button hero-button" onClick={() => onCreated(created)}>分身AIと話す <ArrowRight size={17} /></button>}
+    {created && <div className="actions">
+      <button className="button hero-button" onClick={openChat}>分身AIと話す <ArrowRight size={17} /></button>
+      <button className="button hero-button" onClick={openHome}>ホームに戻る</button>
+    </div>}
   </div></section>;
 
   return <section className="panel padded flow">
     <div className="split"><button className="text-link" onClick={() => index === 0 ? leave() : setIndex(index-1)} disabled={busy}><ArrowLeft size={17} /> 戻る</button>
       <small className="muted">{reviewing ? "回答の確認" : (index + 1) + " / " + questions.length}</small></div>
     <progress value={Math.min(index+1,questions.length)} max={questions.length} aria-label="インタビューの進捗" />
-    <Issue message={error} /><p className="sr-only" role="status">{status}</p>
+    <Issue message={error} /><p className="muted" role="status">{status}</p>
     {reviewing ? <div className="form">
       <h2>回答と話し方を確認</h2>
       <div className="review-list">{questions.map((question,i) => <button key={i} className="review-line" onClick={() => setIndex(i)}><span><b>{question}</b><small>{data.answers[i] || "未回答"}</small></span><PenLine size={16} /></button>)}</div>

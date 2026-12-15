@@ -27,13 +27,13 @@
 ### 人物アバター
 
 - `GET /avatars/templates` はスタイル一覧と利用中のプロバイダーを返します。
-- `POST /avatars` は `template`、Base64の `photo`、`consent: true` を受け取り、2026年の生成ジョブを返します。重複する写真とスタイルは同じジョブを返します。
-- `GET /avatars`、`GET /avatars/{id}`、`GET /avatars/{id}/image`、`DELETE /avatars/{id}` は所有者だけが利用できます。
+- `POST /avatars` は `template`、Base64の `photo`、`consent: true`、省略時2026年の `year` を受け取り、対象年度の生成ジョブを返します。2027年以降は対象年度のプロフィールを先に保存してください。同じ年度・写真・スタイルの通常送信は同じジョブを返します。生成し直すときは `regeneration_key` にUUIDを指定し、同一操作を再送するときは同じUUIDを使用します。
+- `GET /avatars?year=2026` で年度を絞り込めます。ジョブ一覧・詳細・画像の取得と削除は所有者だけが利用できます。
 - 画像作成ルートだけに大きいペイロード枠を設定し、生成回数はKongとAPIで制限します。
 
 ### 年度プロフィール・SNS・レコメンド
 
-- `GET /community/me` は登録年度、`GET /community/me/{year}` と `PUT /community/me/{year}` は所有者のスナップショットを取得・保存。
+- `GET /community/me` は登録年度、`GET /community/me/{year}`、`PUT /community/me/{year}`、`DELETE /community/me/{year}` は所有者のスナップショットの取得・保存・削除に対応。削除すると対象年度の公開と診断が取り消されます。
 - `/community/social` はSNSリンクの一覧と登録、`/community/social/{id}` は編集と削除。第三者には明示公開されたリンクのみ返す。
 - `GET /community/profiles/{id}` は公開プロフィール。許可された2026年の人物アバターは `GET /community/profiles/{id}/avatar` から取得。
 - `GET /community/diagnosis/questions`、`POST /community/me/{year}/diagnosis` は16問と判定結果。Adaption有効時は送信同意が必要。

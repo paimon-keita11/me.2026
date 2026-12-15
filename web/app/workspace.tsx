@@ -8,6 +8,7 @@ import { Avatar, Capsule, categoryIcons } from "./visuals";
 import { Account, Chat, Discover, Encounters, Interview, Memories, Report } from "./views";
 import { Modal } from "./ui";
 import { CommunityProfiles, CommunityRecommendations } from "./community";
+import { YearOverview } from "./year-overview";
 
 const navigation = [
   ["home", "ホーム", House], ["memories", "思い出", CalendarDays], ["interview", "分身をつくる", Sparkles],
@@ -18,6 +19,7 @@ const navigation = [
 
 export default function Workspace() {
   const [section, setSection] = useState<Section>("home");
+  const [year, setYear] = useState(2026);
   const [user, setUser] = useState<User|null>(null);
   const [health, setHealth] = useState<Health|null>(null);
   const [items, setItems] = useState<Memory[]>([]);
@@ -39,7 +41,10 @@ export default function Workspace() {
       url.searchParams.delete("login");
       window.history.replaceState(window.history.state, "", url);
     }
-    api<User>("/users/me").then(setUser).catch(error => {
+    api<User>("/users/me").then(next => {
+      setUser(next);
+      if (!next.demo && !next.persona) setSection("interview");
+    }).catch(error => {
       if (requestedLogin) setLogin(true);
       if (!(error instanceof RequestError && error.status === 401)) setNotice("APIに接続できないため、サンプルを表示しています。");
     });
@@ -54,15 +59,31 @@ export default function Workspace() {
     if (!user?.id) return;
     const controller = new AbortController();
     api<Memory[]>("/memories", "GET", undefined, controller.signal)
-      .then(setItems).catch(error => { if (error.name !== "AbortError") setNotice(errorText(error)); });
+      .then(setItems).catch(error => { if (error.name !== "AbortError" && !(error instanceof RequestError && error.status === 401)) setNotice(errorText(error)); });
     return () => controller.abort();
   }, [user?.id]);
+
+  useEffect(() => {
+    if (!user) return;
+    function expire() {
+      setUser(null); setItems([]); setTarget(null); setReading(undefined); setEditNew(false);
+      setAfterLogin("home"); setSection("home"); setYear(2026); setLogin(true);
+      setNotice("ログインの有効期限が切れました。もう一度ログインしてください。");
+    }
+    window.addEventListener("me2026:session-expired", expire);
+    return () => window.removeEventListener("me2026:session-expired", expire);
+  }, [user]);
 
   const go = (next:Section) => {
     setMenu(false);
     if (!user && next !== "home") {
       setAfterLogin(next);
       setLogin(true);
+      return;
+    }
+    if (user && !user.persona && (next === "chat" || next === "encounters")) {
+      setTarget(null); setSection("interview"); setNotice("この機能を利用するには、先に分身AIを作成してください。");
+      window.scrollTo({top:0});
       return;
     }
     if (next !== "memories") setReading(undefined);
@@ -79,7 +100,7 @@ export default function Workspace() {
   const displayItems = user ? items : previewMemories;
   const activeTitle = navigation.find(([key]) => key === section)?.[1];
   const demo = health?.persona_provider === "mock" || !health;
-  const signedOut = () => { setUser(null); setItems([]); setTarget(null); setSection("home"); };
+  const signedOut = () => { setUser(null); setItems([]); setTarget(null); setReading(undefined); setEditNew(false); setYear(2026); setSection("home"); };
 
   return <div className="shell">
     {menu && <button className="drawer-backdrop" aria-label="メニューを閉じる" onClick={() => setMenu(false)} />}
@@ -115,23 +136,25 @@ export default function Workspace() {
       </header>
       <main className="main">
         {notice && <div className="notice" role="status">{notice}<button className="icon-button" aria-label="通知を閉じる" onClick={() => setNotice("")}><X size={16} /></button></div>}
-        {section === "home" && <Dashboard user={user} items={displayItems} go={go} add={add} openMemory={id => {setReading(id); go("memories");}} />}
+        {section === "home" && <Dashboard user={user} items={displayItems} go={go} add={add} openMemory={id => {setReading(id); go("memories");}}>
+          {user && <YearOverview key={user.id} user={user} items={items} year={year} setYear={setYear} go={go} />}
+        </Dashboard>}
         {user && <>
           {section === "memories" && <Memories key={reading || "list"} initialId={reading} items={items} update={setItems} createNow={editNew} closeCreate={() => setEditNew(false)} />}
-          {section === "interview" && <Interview onCreated={next => { setUser(next); go("chat"); }} />}
+          {section === "interview" && <Interview firstRun={!user.persona} onCreated={setUser} openChat={() => go("chat")} openHome={() => go("home")} />}
           {section === "chat" && <Chat key={target?.id || "self"} user={user} target={target} go={go} provider={health?.persona_provider} />}
           {section === "discover" && <Discover onChat={person => { setTarget(person); go("chat"); }}
             onEncounter={person => { setTarget(person); go("encounters"); }} />}
           {section === "encounters" && <Encounters user={user} initial={target} openSettings={() => go("account")} />}
           {section === "report" && <Report />}
-          {section === "community" && <CommunityProfiles />}
+          {section === "community" && <CommunityProfiles year={year} setYear={setYear} />}
           {section === "recommendations" && <CommunityRecommendations configure={() => go("community")} />}
-          {section === "account" && <Account user={user} memories={items} update={setUser} signedOut={signedOut} />}
+          {section === "account" && <Account avatarYear={year} user={user} memories={items} update={setUser} signedOut={signedOut} />}
         </>}
       </main>
     </div>
     {login && <AuthDialog demoEnabled={health?.demo_enabled !== false} close={() => { setLogin(false); setEditNew(false); }}
-      onLogin={next => { setUser(next); setLogin(false); setSection(afterLogin); setNotice(""); window.scrollTo({top:0}); }} />}
+      onLogin={next => { setUser(next); setLogin(false); setSection(next.demo ? afterLogin : next.persona ? "home" : "interview"); setNotice(""); window.scrollTo({top:0}); }} />}
   </div>;
 }
 
@@ -161,7 +184,7 @@ function AuthDialog({demoEnabled, close, onLogin}: {demoEnabled:boolean; close:(
   </Modal>;
 }
 
-function Dashboard({user, items, go, add, openMemory}: {user:User|null; items:Memory[]; go:(page:Section)=>void; add:()=>void; openMemory:(id:string)=>void}) {
+function Dashboard({user, items, go, add, openMemory, children}: {user:User|null; items:Memory[]; go:(page:Section)=>void; add:()=>void; openMemory:(id:string)=>void; children?:React.ReactNode}) {
   const ready = !!user?.persona || !user;
   const counts = Array.from({length:12}, (_,i) => items.filter(item => Number(item.date.slice(5,7)) === i + 1).length);
   const active = counts.filter(Boolean).length;
@@ -172,6 +195,7 @@ function Dashboard({user, items, go, add, openMemory}: {user:User|null; items:Me
       <h1>{user ? user.profile.name + "さん、こんにちは。" : "あなたの2026年"}</h1>
       <p>2026年の自分を知り、未来の仲間と出会う。</p>
     </div>
+    {children}
     <div className="dashboard-top">
       <section className="hero"><Capsule /><div className="hero-copy">
         <p className="hero-label"><Sparkles size={15} /> 2026 タイムカプセル</p>

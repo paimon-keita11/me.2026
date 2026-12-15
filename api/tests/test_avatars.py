@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 from io import BytesIO
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -43,6 +44,30 @@ def test_consent_deduplication_and_owner_access(client, monkeypatch):
     assert client.delete(url).status_code == 204
     assert client.get(job["image"]).status_code == 404
     assert client.post(endpoint, json=data).status_code == 409
+
+
+def test_avatar_is_bound_to_year_and_regeneration_is_idempotent(client, monkeypatch):
+    monkeypatch.setattr(avatar_routes, "AVATAR_MODE", "mock")
+    demo(client)
+    endpoint = PREFIX + "/avatars"
+    data = {"photo": photo(), "template": "studio", "consent": True, "year": 2027}
+    assert client.post(endpoint, json=data).status_code == 409
+    profile = client.put(PREFIX + "/community/me/2027", json={"display_name":"未来", "public":True, "show_avatar":True})
+    assert profile.status_code == 200, profile.text
+    initial = client.post(endpoint, json=data).json()
+    new_request = {**data, "regeneration_key":str(uuid4())}
+    regenerated = client.post(endpoint, json=new_request).json()
+    assert regenerated["id"] != initial["id"]
+    assert client.post(endpoint, json=new_request).json()["id"] == regenerated["id"]
+    assert client.get(endpoint, params={"year":2026}).json() == []
+    assert [job["id"] for job in client.get(endpoint, params={"year":2027}).json()] == [regenerated["id"], initial["id"]]
+    assert client.get(endpoint, params={"year":2025}).status_code == 422
+
+    demo(client, "mina")
+    public = client.get(PREFIX + "/community/profiles/" + profile.json()["id"])
+    assert public.status_code == 200, public.text
+    assert client.get(public.json()["avatar"]).status_code == 200
+    assert client.get(regenerated["image"]).status_code == 404
 
 
 def test_live_generation_is_disabled_before_supplier_call(client, monkeypatch):
