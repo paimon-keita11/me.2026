@@ -24,8 +24,10 @@ function encodePhoto(file:File):Promise<string> {
 
 export function AvatarStudio({initialYear}: {initialYear:number}) {
   const [year, setYear] = useState(initialYear);
-  const years = useRemote<number[]>("/community/me");
-  return <AvatarYear key={year} year={year} years={years.result || [2026]} setYear={setYear} />;
+  const profileYears = useRemote<number[]>("/community/me");
+  const imageYears = useRemote<number[]>("/avatars/years");
+  const years = [...(profileYears.result || [2026]), ...(imageYears.result || [])];
+  return <AvatarYear key={year} year={year} years={years} setYear={setYear} />;
 }
 
 function AvatarYear({year, years, setYear}: {year:number; years:number[]; setYear:(year:number)=>void}) {

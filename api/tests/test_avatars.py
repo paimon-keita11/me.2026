@@ -68,6 +68,21 @@ def test_avatar_is_bound_to_year_and_regeneration_is_idempotent(client, monkeypa
     assert public.status_code == 200, public.text
     assert client.get(public.json()["avatar"]).status_code == 200
     assert client.get(regenerated["image"]).status_code == 404
+    assert client.get(endpoint + "/years").json() == []
+
+
+def test_retained_avatars_are_accessible_after_deleting_year_profile(client, monkeypatch):
+    monkeypatch.setattr(avatar_routes, "AVATAR_MODE", "mock")
+    demo(client)
+    profile_url = PREFIX + "/community/me/2027"
+    endpoint = PREFIX + "/avatars"
+    assert client.put(profile_url, json={"display_name":"残す写真"}).status_code == 200
+    job = client.post(endpoint, json={"year":2027,"photo":photo(),"template":"studio","consent":True}).json()
+    assert client.delete(profile_url).status_code == 204
+    assert client.get(endpoint + "/years").json() == [2027]
+    assert client.get(job["image"]).status_code == 200
+    assert client.delete(endpoint + "/" + job["id"]).status_code == 204
+    assert client.get(endpoint + "/years").json() == []
 
 
 def test_live_generation_is_disabled_before_supplier_call(client, monkeypatch):

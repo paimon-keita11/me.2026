@@ -60,6 +60,13 @@ async def list_templates(_user=AUTH):
         raise HTTPException(503, "アバターのスタイルを取得できませんでした。")
 
 
+@router.get("/years")
+def avatar_years(user=AUTH, db=DB):
+    return list(db.scalars(select(AvatarJob.year).where(
+        AvatarJob.owner == user.id, AvatarJob.status != "deleted"
+    ).distinct().order_by(AvatarJob.year)))
+
+
 @router.get("")
 def list_avatars(year: Annotated[int | None, Query(ge=2026, le=2100)] = None, user=AUTH, db=DB):
     query = select(AvatarJob).where(AvatarJob.owner == user.id, AvatarJob.status != "deleted")
