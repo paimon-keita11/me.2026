@@ -1,0 +1,65 @@
+_format_version: "3.0"
+_transform: true
+services:
+  - name: me2026-api
+    url: http://api:8080
+    retries: 0
+    connect_timeout: 4000
+    read_timeout: 245000
+    write_timeout: 10000
+    routes:
+      - name: chat-send
+        paths: ["~/api/v1/chats/send$"]
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: { policy: local, limit_by: ip, minute: 10 }
+      - name: encounter-start
+        paths: ["~/api/v1/encounters/start$"]
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: { policy: local, limit_by: ip, minute: 3 }
+      - name: persona-create
+        paths: ["~/api/v1/personas/create$"]
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: { policy: local, limit_by: ip, hour: 5 }
+      - name: api-v1
+        paths:
+          - /api/v1/
+        strip_path: false
+plugins:
+  - name: rate-limiting
+    config: { policy: local, limit_by: ip, minute: 120 }
+  - name: request-size-limiting
+    config: { allowed_payload_size: 64, size_unit: kilobytes }
+  - name: file-log
+    config:
+      path: /tmp/me2026-access.log
+      custom_fields_by_lua:
+        client_ip: "return nil"
+        authenticated_entity: "return nil"
+        consumer: "return nil"
+        request: "return nil"
+        response: "return nil"
+        route: "return nil"
+        service: "return nil"
+        tries: "return nil"
+        upstream_uri: "return nil"
+        upstream_status: "return nil"
+        workspace: "return nil"
+        workspace_name: "return nil"
+        source: "return nil"
+        latencies: "local values = kong.log.serialize().latencies; return values and { request = values.request } or nil"
+        method: "return kong.request.get_method()"
+        route_name: "local route = kong.router.get_route(); return route and route.name or 'unmatched'"
+        status: "return kong.response.get_status()"
+        request_id: "return kong.response.get_header('X-Kong-Request-Id')"
