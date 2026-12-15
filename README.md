@@ -59,6 +59,7 @@ npm run test:e2e
 Pop-Location
 
 docker compose restart gateway
+docker compose up -d --wait --wait-timeout 60
 py -3.12 infra/test_gateway.py
 ```
 
