@@ -6,7 +6,7 @@ from sqlalchemy import JSON, DateTime, ForeignKey, Index, LargeBinary, String, U
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 URL = os.getenv("DATABASE_URL", "sqlite:///./me2026.db")
-engine = create_engine(URL)
+engine = create_engine(URL, hide_parameters=True)
 
 def enable_foreign_keys_on_engine(database):
     @event.listens_for(database, "connect")

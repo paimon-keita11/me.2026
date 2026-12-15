@@ -12,47 +12,48 @@ const SITES = {github:"GitHub", x:"X", instagram:"Instagram", qiita:"Qiita", zen
 type Site = keyof typeof SITES;
 type Social = {id:string; site:Site; url:string; public:boolean};
 type Animal = {key:string; name:string; icon:string};
-type Diagnosis = {animal:Animal; scores:Record<string,number>; summary:string; traits:string[]; provider:string};
+type Diagnosis = {stale?:boolean; animal:Animal; scores:Record<string,number>; summary:string; traits:string[]; provider:string};
 type Draft = Record<keyof typeof FIELDS,string[]> & {display_name:string; bio:string; public:boolean; recommend:boolean; show_avatar:boolean; show_animal:boolean};
-type Snapshot = Draft & {id:string|null; year:number; diagnosis:Diagnosis|null};
+export type Snapshot = Draft & {id:string|null; year:number; diagnosis:Diagnosis|null};
 type PublicView = Record<keyof typeof FIELDS,string[]> & {id:string; user_id:string; year:number; display_name:string; bio:string; animal:Animal|null; avatar:string|null; links:{site:Site;url:string}[]};
 type Recommendation = PublicView & {reason:string; matches:Record<string,string[]>};
-type RecommendationResponse = {provider:string;items:Recommendation[]};
+export type RecommendationResponse = {provider:string;items:Recommendation[]};
 type Relationship = {id:string; action:"hide"|"block"; name?:string};
 
 function splitTags(input:FormDataEntryValue|null) {
   return String(input || "").split(/[、,\n]/).map(value => value.trim()).filter(Boolean);
 }
 
-export function CommunityProfiles() {
-  const [year,setYear] = useState(2026);
+export function CommunityProfiles({year, setYear}: {year:number; setYear:(year:number)=>void}) {
   const years = useRemote<number[]>("/community/me");
   const snapshot = useRemote<Snapshot>("/community/me/" + year);
   const [compare,setCompare] = useState(false);
   return <>
     <Title label="YEARLY PROFILE" title="年度プロフィール" description="経験と価値観を整理して、今年の自分を知る。" />
     <div className="panel padded field-grid community-year">
-      <label>対象年度<input type="number" min={2026} max={2100} defaultValue={2026} list="saved-years"
+      <label>対象年度<input type="number" min={2026} max={2100} defaultValue={year} list="saved-years"
         onBlur={event => {if (event.target.validity.valid && event.target.value) setYear(Number(event.target.value));}} /></label>
       <datalist id="saved-years">{years.result?.map(value => <option key={value} value={value}/>)}</datalist>
       {(years.result?.length || 0)>1 && <button className="button secondary" onClick={() => setCompare(true)}>別の年度と比較</button>}
     </div>
-    {snapshot.result?.year === year ? <SnapshotForm key={year} snapshot={snapshot.result} onSave={value => {snapshot.setResult(value);years.retry();}} /> :
+    {snapshot.result?.year === year ? <SnapshotForm key={year} snapshot={snapshot.result} onSave={value => {snapshot.setResult(value);years.retry();}}
+      onDelete={() => {snapshot.retry(); years.retry();}} /> :
       <LoadState issue={snapshot.issue} retry={snapshot.retry} />}
     <SocialLinks />
     {compare && <YearComparison year={year} years={years.result || [2026]} close={() => setCompare(false)} />}
   </>;
 }
 
-function SnapshotForm({snapshot,onSave}: {snapshot:Snapshot;onSave:(snapshot:Snapshot)=>void}) {
+function SnapshotForm({snapshot,onSave,onDelete}: {snapshot:Snapshot;onSave:(snapshot:Snapshot)=>void;onDelete:()=>void}) {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [pending,setPending] = useState<Draft|null>(null);
   const [notice,setNotice] = useState("");
   const [diagnosing,setDiagnosing] = useState(false);
+  const [deleting,setDeleting] = useState(false);
   return <div className="cards two community-cards">
     <section className="panel padded">
-      <div className="panel-kicker"><span className="mini-icon"><Globe2 size={20}/></span><h2>{snapshot.year}年の公開プロフィール</h2></div>
+      <div className="panel-kicker"><span className="mini-icon"><Globe2 size={20}/></span><h2>{snapshot.year}年の分身プロフィール</h2></div>
       {notice && <p className="notice" role="status">{notice}</p>}
       <form className="form" onSubmit={event => {
         event.preventDefault();
@@ -73,10 +74,12 @@ function SnapshotForm({snapshot,onSave}: {snapshot:Snapshot;onSave:(snapshot:Sna
         <button className="button primary">内容を確認</button>
         {snapshot.id && snapshot.public && <Link className="text-link" href={"/community/" + snapshot.id}>公開プロフィールを見る <ArrowUpRight size={16} /></Link>}
       </form>
+      {snapshot.id && <button className="button danger" onClick={() => {setError(""); setDeleting(true);}}>この年度プロフィールを削除</button>}
     </section>
     <section className="panel padded">
       <div className="panel-kicker"><span className="mini-icon"><Sparkles size={20}/></span><h2>性格傾向と相棒動物</h2></div>
-      {snapshot.diagnosis ? <DiagnosisView value={snapshot.diagnosis} /> : <p className="muted">16問の自己評価から傾向を計算します。</p>}
+      {snapshot.diagnosis?.stale ? <p role="status">プロフィールを更新しました。最新の内容で診断し直せます。</p> :
+        snapshot.diagnosis ? <DiagnosisView value={snapshot.diagnosis} /> : <p className="muted">16問の自己評価から傾向を計算します。</p>}
       <button className="button secondary" disabled={!snapshot.id} onClick={() => setDiagnosing(true)}>{snapshot.diagnosis ? "もう一度回答する" : "質問に答える"}</button>
       {!snapshot.id && <p className="muted">先に年度プロフィールを保存してください。</p>}
     </section>
@@ -92,6 +95,18 @@ function SnapshotForm({snapshot,onSave}: {snapshot:Snapshot;onSave:(snapshot:Sna
         catch (failure) {setError(errorText(failure));}
         finally {setBusy(false);}
       }}>保存する</button>
+    </Modal>}
+    {deleting && <Modal title="年度プロフィールを削除" close={() => {if (!busy) setDeleting(false);}}>
+      <p>{snapshot.year}年の年度プロフィールと診断結果を削除し、公開を終了します。アバターやSNSリンクは各設定画面で管理できます。</p>
+      <Issue message={error} />
+      <button className="button danger" disabled={busy} onClick={async () => {
+        setBusy(true); setError("");
+        try {
+          await api("/community/me/" + snapshot.year,"DELETE");
+          setDeleting(false); onDelete();
+        } catch (failure) {setError(errorText(failure));}
+        finally {setBusy(false);}
+      }}>削除する</button>
     </Modal>}
     {diagnosing && <DiagnosisForm year={snapshot.year} close={()=>setDiagnosing(false)}
       onSave={diagnosis=>{onSave({...snapshot,diagnosis});setDiagnosing(false);}} />}
@@ -141,8 +156,8 @@ function YearComparison({year, years, close}: {year:number; years:number[];close
     <label>比較する年度<select value={other} onChange={event=>setOther(Number(event.target.value))}>
       {years.filter(value=>value!==year).map(value=><option key={value}>{value}</option>)}
     </select></label>
-    <div className="field-grid community-cards">{[current,earlier].map((result,index) => result.result ? <div key={index}>
-      <h3>{result.result.year}年</h3><dl><dt>相棒動物</dt><dd>{result.result.diagnosis?.animal.name || "未診断"}</dd>
+    <div className="field-grid community-cards">{[current,earlier].map((result,index) => result.result && result.result.year === (index === 0 ? year : other) ? <div key={index}>
+      <h3>{result.result.year}年</h3><dl><dt>相棒動物</dt><dd>{result.result.diagnosis?.stale ? "再診断待ち" : result.result.diagnosis?.animal.name || "未診断"}</dd>
       <dt>趣味・関心</dt><dd>{result.result.interests.join("、") || "未記録"}</dd>
       <dt>価値観</dt><dd>{result.result.values.join("、") || "未記録"}</dd>
       <dt>将来の目標</dt><dd>{result.result.goals.join("、") || "未記録"}</dd></dl>

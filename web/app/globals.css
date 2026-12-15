@@ -257,6 +257,16 @@ dd { margin-left:0; color:var(--sub); overflow-wrap:anywhere; }
 .avatar-studio .form { margin-top: 14px; }
 .avatar-preview { width: 120px; height: 120px; object-fit: cover; border-radius: 16px; background: var(--tint); }
 .avatar-result { display: flex; gap: 14px; align-items: center; margin-top: 18px; }
+.avatar-year { display:grid; gap:6px; margin-bottom:16px; }
+.year-overview { margin-bottom:20px; }
+.year-overview .panel-header { flex-wrap:wrap; gap:12px; }
+.year-overview .panel-header label { display:flex; gap:8px; align-items:center; }
+.year-overview-grid { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:24px; }
+.year-overview :is(p,dd,small) { overflow-wrap:anywhere; }
+.year-next ul { padding-inline-start:20px; margin-block:0; }
+.year-next li + li { margin-block-start:8px; }
+.suggestion-reason { display:block; }
+@media (max-width: 680px) { .year-overview-grid { grid-template-columns:minmax(0,1fr); } }
 .avatar-studio > .notice { margin-top: 12px; }
 .public-memory { background:var(--soft); padding:7px 10px; border-radius:8px; margin:7px 0 }
 .public-memory summary { cursor:pointer; font-weight:700 }

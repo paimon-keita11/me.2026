@@ -36,6 +36,33 @@ def test_year_snapshot_and_stable_animal_result(client, monkeypatch):
     assert client.get(API + "/me/2027").json()["diagnosis"] is None
 
 
+def test_deleting_a_year_preserves_other_years_and_removes_public_access(client):
+    demo(client)
+    own = save(client, "残す年度")
+    removed = save(client, "削除する年度", year=2027)
+    original = client.cookies.get("me2026_session")
+    demo(client, "mina")
+    assert client.delete(API + "/me/2027").status_code == 404
+    assert client.get(f'{API}/profiles/{removed["id"]}').status_code == 200
+    switch(client, original)
+    assert client.delete(API + "/me/2027").status_code == 204
+    assert client.get(API + "/me/2027").json()["id"] is None
+    assert client.get(API + "/me/2026").json()["id"] == own["id"]
+    assert client.get(f'{API}/profiles/{removed["id"]}').status_code == 404
+
+
+def test_diagnosis_is_stale_only_when_analysis_inputs_change(client, monkeypatch):
+    monkeypatch.setattr(community_analysis, "AI_MODE", "mock")
+    demo(client)
+    profile = save(client, "診断対象", show_animal=True)
+    result = client.post(API + "/me/2026/diagnosis", json={"answers":[3] * 16}).json()
+    assert save(client, "表示名だけ変更", show_animal=True)["diagnosis"] == result
+    changed = save(client, "表示名だけ変更", experiences=["読書会"], show_animal=True)
+    assert changed["diagnosis"]["stale"] is True
+    assert client.get(f'{API}/profiles/{profile["id"]}').json()["animal"] is None
+    assert not client.post(API + "/me/2026/diagnosis", json={"answers":[3] * 16}).json().get("stale")
+
+
 @pytest.mark.parametrize(("site", "url"), [
     ("github", "https://github.com.attacker.invalid/user"),
     ("x", "https://x.com@attacker.invalid/user"),
@@ -119,7 +146,8 @@ def test_ai_recommendation_uses_only_public_matches(client, monkeypatch):
     save(client, "閲覧者")
     monkeypatch.setattr(community_analysis, "AI_MODE", "adaption")
 
-    async def choose(_instructions, data):
+    async def choose(_instructions, data, *, stack_env):
+        assert stack_env == "ADAPTION_COMPATIBILITY_STACK"
         assert data == {"values":["実践"], "interests":["OSS"]}
         return {"focus":"interests"}
 
