@@ -89,6 +89,12 @@ Pop-Location
 
 ローカルHTTPプロバイダーを使う場合は `PERSONA_PROVIDER=local`、`PERSONA_MODEL_URL`、必要に応じて `PERSONA_MODEL_TOKEN` を設定します。感情分析のHTTP契約は [API仕様](docs/api.md#モデルアダプター) を参照してください。
 
+## Perfect Corpで人物アバターを作る
+
+マイページの「2026年の人物アバター」で写真とスタイルを選び、送信への同意を確認します。既定の `AVATAR_PROVIDER=mock` では写真は外部に送られず、サンプル画像が保存されます。JPEGまたはPNG、2 MB以下を受け付け、元写真はme.2026に保存しません。
+
+実画像生成は承認後、Git対象外の `.env` に `AVATAR_PROVIDER=perfect_corp` と `PERFECT_CORP_API_KEY` を設定して有効にします。V2ではAPIキーをそのままBearer認証に使用します。初回は `PERFECT_CORP_LIVE_LIMIT=1` とし、確認後は0へ戻してください。枠はこのDBで開始したタスク数で、通信が途中で失敗した場合も重複課金防止のため消費済みとして扱います。画像削除はme.2026に保存したコピーに適用されます。 [V2認証](https://docs.perfectcorp.com/develop/quick_start_guide) · [アバター単一画像API](https://docs.perfectcorp.com/ja/release/changelog)
+
 ## 運用前に確認すること
 
 公開運用時はHTTPS、正式な送信元を指定した `WEB_ALLOWED_ORIGINS`、`COOKIE_SECURE=true`、`ENABLE_DEMO=false` を設定し、PostgreSQLの開発用パスワードを変更します。Kongのアクセスログはコンテナ内の `/tmp/me2026-access.log` にあります。公開運用ではアクセス制限、ログの保存期間とローテーション、バックアップ方針を設定してください。モデルの品質と遅延は、提供されたモデルで検証します。

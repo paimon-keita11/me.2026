@@ -17,6 +17,11 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-me2026}:${POSTGRES_PASSWORD:-local-development-only}@db:5432/${POSTGRES_DB:-me2026}
       PERSONA_PROVIDER: ${PERSONA_PROVIDER:-mock}
+      AVATAR_PROVIDER: ${AVATAR_PROVIDER:-mock}
+      AVATAR_DAILY_LIMIT: ${AVATAR_DAILY_LIMIT:-3}
+      PERFECT_CORP_API_KEY: ${PERFECT_CORP_API_KEY:-}
+      PERFECT_CORP_BASE_URL: ${PERFECT_CORP_BASE_URL:-https://yce-api-01.makeupar.com}
+      PERFECT_CORP_LIVE_LIMIT: ${PERFECT_CORP_LIVE_LIMIT:-0}
       ADAPTION_API_KEY: ${ADAPTION_API_KEY:-}
       ADAPTION_MODEL: ${ADAPTION_MODEL:-}
       EMOTION_PROVIDER: ${EMOTION_PROVIDER:-mock}
@@ -45,6 +50,7 @@ services:
       KONG_DECLARATIVE_CONFIG: /kong/kong.yaml
       KONG_ADMIN_LISTEN: "off"
       KONG_PROXY_ACCESS_LOG: "off"
+      KONG_NGINX_PROXY_CLIENT_MAX_BODY_SIZE: "3m"
     volumes:
       - ./infra/kong.yaml:/kong/kong.yaml:ro
     ports:
