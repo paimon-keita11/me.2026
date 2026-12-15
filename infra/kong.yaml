@@ -32,6 +32,16 @@ services:
         plugins:
           - name: rate-limiting
             config: { policy: local, limit_by: ip, hour: 5 }
+      - name: avatar-create
+        paths: ["~/api/v1/avatars$"]
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: { policy: local, limit_by: ip, minute: 4 }
+          - name: request-size-limiting
+            config: { allowed_payload_size: 2740, size_unit: kilobytes }
       - name: api-v1
         paths:
           - /api/v1/

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from .avatar_routes import MAX_AVATAR_BODY, router as avatar_router
 from .content import DEMOS, seed_demo
 from .db import SessionLocal, User
 from .routes import router
@@ -37,6 +38,7 @@ async def lifespan(_app):
 app = FastAPI(title="me.2026", version="1.0.0", lifespan=lifespan,
               docs_url="/api/v1/docs", openapi_url="/api/v1/openapi.json")
 app.include_router(router)
+app.include_router(avatar_router)
 
 
 @app.get("/api/v1/health")
@@ -57,11 +59,12 @@ async def request_limits(request: Request, call_next):
         cross_origin = bool(origin and origin not in ALLOWED_ORIGINS and urlparse(origin).netloc != request.headers.get("host"))
         if request.headers.get("sec-fetch-site") == "cross-site" or cross_origin:
             return JSONResponse({"detail": "リクエストの送信元を確認できません。"}, status_code=403)
+        limit = MAX_AVATAR_BODY if request.method == "POST" and request.url.path == "/api/v1/avatars" else MAX_BODY
         size = 0
         chunks = []
         async for chunk in request.stream():
             size += len(chunk)
-            if size > MAX_BODY:
+            if size > limit:
                 return JSONResponse({"detail": "送信可能なサイズを超えています。"}, status_code=413)
             if chunk:
                 chunks.append(chunk)

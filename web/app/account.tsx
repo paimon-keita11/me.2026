@@ -5,6 +5,7 @@ import { Check, Eye, LogOut, Shield, Trash2 } from "lucide-react";
 import { api, errorText, Memory, PUBLIC_FIELDS, Publication, User } from "./data";
 import { Issue, Modal, Title } from "./ui";
 import { Avatar } from "./visuals";
+import { AvatarStudio } from "./avatar-studio";
 
 const visibility = {private:"非公開", chat:"他のユーザーとのトークを許可", encounters:"トークとAI同士の交流を許可"};
 
@@ -59,6 +60,7 @@ export function Account({user,memories,update,signedOut}: {user:User; memories:M
           <button className="button secondary" disabled={busy || (!user.persona && publication.mode !== "private")} onClick={() => {setError("");setPreview(true);}}><Eye size={17} /> プレビューして確認</button>
         </div>
       </section>
+      <AvatarStudio />
       <section className="panel padded account-actions"><h2>アカウント</h2><div className="actions wrap">
         <button className="button secondary" disabled={busy} onClick={() => void request(async () => {await api("/auth/logout","POST");signedOut();})}><LogOut size={17} /> ログアウト</button>
         <button className="button danger" disabled={busy} onClick={() => {setError("");setDeleting(true);}}><Trash2 size={17} /> アカウントを削除</button>

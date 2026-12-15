@@ -2,7 +2,7 @@ import os
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, event
+from sqlalchemy import JSON, DateTime, ForeignKey, LargeBinary, String, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 URL = os.getenv("DATABASE_URL", "sqlite:///./me2026.db")
@@ -80,6 +80,23 @@ class Encounter(Record, Owned, Base):
     status: Mapped[str] = mapped_column(String(16), index=True)
     data: Mapped[dict] = mapped_column(JSON)
     request_key: Mapped[str] = mapped_column(String(80))
+
+
+class AvatarJob(Record, Owned, Base):
+    __tablename__ = "avatar_jobs"
+    __table_args__ = (UniqueConstraint("owner", "year", "provider", "fingerprint"),)
+    year: Mapped[int]
+    provider: Mapped[str] = mapped_column(String(20))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    external_id: Mapped[str | None] = mapped_column(String(512))
+    image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+
+
+class AvatarBudget(Base):
+    __tablename__ = "avatar_budget"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    used: Mapped[int]
 
 
 class Usage(Record, Owned, Base):
