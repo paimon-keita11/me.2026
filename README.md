@@ -65,7 +65,13 @@ Push-Location web
 npm ci
 npm run build
 npx playwright install chromium
-npm run test:e2e
+npm run test:e2e -- --grep-invert '@onboarding'
+Pop-Location
+
+docker compose restart gateway
+docker compose up -d --wait --wait-timeout 60
+Push-Location web
+npm run test:e2e -- --grep '@onboarding'
 Pop-Location
 
 docker compose restart gateway
@@ -111,7 +117,7 @@ Pop-Location
 
 保存済みの画像はホームに表示され、年度プロフィール側で「保存した人物アバターを公開する」を選ぶと公開ページにも表示されます。同じ写真・スタイルの通常送信は保存結果を再利用します。生成し直す場合は再生成のチェックを選びます。2027年以降のアバターは対象年度のプロフィールを先に保存してください。
 
-実画像生成は承認後、Git対象外の `.env` に `AVATAR_PROVIDER=perfect_corp` と `PERFECT_CORP_API_KEY` を設定して有効にします。V2ではAPIキーをそのままBearer認証に使用します。初回は `PERFECT_CORP_LIVE_LIMIT=1` とし、確認後は0へ戻してください。枠はこのDBで開始したタスク数で、通信が途中で失敗した場合も重複課金防止のため消費済みとして扱います。画像削除はme.2026に保存したコピーに適用されます。 [V2認証](https://docs.perfectcorp.com/develop/quick_start_guide) · [アバター単一画像API](https://docs.perfectcorp.com/ja/release/changelog)
+実画像生成は承認後、Git対象外の `.env` に `AVATAR_PROVIDER=perfect_corp` と `PERFECT_CORP_API_KEY` を設定して有効にします。V2ではAPIキーをそのままBearer認証に使用します。初回は `PERFECT_CORP_LIVE_LIMIT=1` とし、確認後は0へ戻してください。枠はこのDBで開始したタスク数で、通信が途中で失敗した場合も重複課金防止のため消費済みとして扱います。画像削除はme.2026に保存したコピーに適用されます。 [V2認証](https://docs.perfectcorp.com/develop/quick_start_guide) · [アバター単一画像APIと公表ユニット](https://docs.perfectcorp.com/reference/ai_avatar_generator#unit-consumption) · [外部サービスの保存・取り扱い条件](https://www.perfectcorp.com/perfectbeauty/youcam/privacy-policy-api)
 
 ## 年度プロフィール・SNS・仲間探し
 
