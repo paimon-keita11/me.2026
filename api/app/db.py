@@ -1,0 +1,92 @@
+import os
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from sqlalchemy import JSON, DateTime, ForeignKey, String, create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+URL = os.getenv("DATABASE_URL", "sqlite:///./me2026.db")
+engine = create_engine(URL)
+
+def enable_foreign_keys_on_engine(database):
+    @event.listens_for(database, "connect")
+    def enable_foreign_keys(connection, _record):
+        connection.execute("PRAGMA foreign_keys=ON")
+
+if engine.dialect.name == "sqlite":
+    enable_foreign_keys_on_engine(engine)
+
+SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def iso_now():
+    return now().isoformat()
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Record:
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class User(Record, Base):
+    __tablename__ = "users"
+    handle: Mapped[str] = mapped_column(String(32), unique=True)
+    password: Mapped[str | None] = mapped_column(String(160))
+    profile: Mapped[dict] = mapped_column(JSON)
+    persona: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    drafts: Mapped[dict] = mapped_column(JSON, default=dict)
+    publication: Mapped[dict] = mapped_column(JSON, default=dict)
+    demo: Mapped[bool] = mapped_column(default=False)
+    listed: Mapped[bool] = mapped_column(default=False, index=True)
+
+
+class Owned:
+    owner: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+
+
+class AuthSession(Owned, Base):
+    __tablename__ = "sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Memory(Record, Owned, Base):
+    __tablename__ = "memories"
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class Room(Record, Owned, Base):
+    __tablename__ = "chat_rooms"
+    target: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+
+
+class Message(Record, Base):
+    __tablename__ = "chat_messages"
+    room: Mapped[str] = mapped_column(ForeignKey("chat_rooms.id", ondelete="CASCADE"), index=True)
+    data: Mapped[dict] = mapped_column(JSON)
+
+
+class Encounter(Record, Owned, Base):
+    __tablename__ = "ai_encounters"
+    target: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    request_key: Mapped[str] = mapped_column(String(80))
+
+
+class Usage(Record, Owned, Base):
+    __tablename__ = "usage_logs"
+    action: Mapped[str] = mapped_column(String(20))
+
+
+def get_db():
+    with SessionLocal() as db:
+        yield db

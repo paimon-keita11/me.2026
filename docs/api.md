@@ -1,0 +1,57 @@
+# API仕様
+
+基底パスは `/api/v1`。WebはNext.jsの同一オリジンリライトを経由します。Kongのローカルポートを通してOpenAPIは `/api/v1/openapi.json`、Swagger UIは `/api/v1/docs` にあります。認証後の権限判定にはHttpOnly、SameSite=LaxのセッションCookieを使います。
+
+| メソッド | パス | 機能 |
+| --- | --- | --- |
+| GET | `/health` | 稼働状況とプロバイダー名 |
+| POST | `/auth/register` / `/auth/login` / `/auth/demo` / `/auth/logout` | セッション |
+| GET / PUT / DELETE | `/users/me` | プロフィール・削除 |
+| GET | `/personas` | 公開分身一覧 |
+| GET | `/personas/interview/{quickまたはfull}` | 質問と下書き |
+| PUT | `/personas/interview` | 下書き保存 |
+| POST | `/personas/create` | 人格情報の保存 |
+| PUT | `/personas/publication` | 公開モード・項目・思い出の選択 |
+| GET / POST | `/memories` | 一覧（`q`, `month`）・作成 |
+| PUT / DELETE | `/memories/{id}` | 編集・削除 |
+| GET / DELETE | `/chats` | 履歴・削除。相手は `target` で指定 |
+| POST | `/chats/send` | 送信と返信 |
+| PUT | `/chats/messages/{id}/feedback` | `rating` に `up` または `down` |
+| GET | `/encounters` | 交流履歴 |
+| POST | `/encounters/start` | `target`、`theme`、再試行用 `request_key` |
+| POST | `/encounters/{id}/step` / `/encounters/{id}/stop` | 1発言を進める・停止 |
+| GET | `/reports/year` | 月別活動、感情分布・月別の推移、タイトル由来の言葉、目標 |
+
+失敗時は `detail`、入力エラー時は `issues` も返します。認証なしは401、権限拒否は403または404、競合は409、上限は429、人格モデル取得失敗は503。交流は参加者の公開情報を再確認しながらクライアントが1発言ずつ進めます。1アカウントの同時進行は1件までです。
+
+### Kong
+
+| 経路 | IP制限 |
+| --- | --- |
+| POST `/api/v1/chats/send` | 10回/分 |
+| POST `/api/v1/encounters/start` | 3回/分 |
+| POST `/api/v1/personas/create` | 5回/時 |
+| その他 | 120回/分 |
+
+DB-less、パスを維持するルーティング、64 KBのリクエスト制限。File Logに残す項目は開始時刻、メソッド、ルート名、ステータス、応答時間、内部で発行した要求IDです。FastAPIの操作別ユーザー上限は上表と同じで、日次上限はチャット送信、交流開始、分身作成の合計40操作です。日次集計はUTCです。[Kong File Logの仕様](https://developer.konghq.com/plugins/file-log/) · [Kong Rate Limitingの仕様](https://developer.konghq.com/plugins/rate-limiting/)
+
+### モデルアダプター
+
+トークンを指定するとBearer認証を使います。人格エンドポイントのPOST例。
+
+```json
+{
+  "system": "分身AIの会話ルール",
+  "persona": {"name":"ケイ","pronoun":"僕","tone":"穏やかで率直"},
+  "memories": [{"id":"記録UUID","title":"写真展","body":"初めて写真展を開いた。"}],
+  "history": [],
+  "message": "2026年に挑戦したことは？",
+  "emotion": "中立"
+}
+```
+
+```json
+{"reply":"初めて写真展を開いたことを覚えているよ。","memory_ids":["記録UUID"]}
+```
+
+感情エンドポイントは `{"text":"うれしかった"}` を受け取り、`{"emotion":"喜び"}` を返します。人格モデルが失敗したチャットは履歴を部分保存しません。感情モデルが失敗したチャットは感情なしで続行します。
