@@ -1,9 +1,5 @@
-"use client";
-
-import { useParams } from "next/navigation";
-import { CommunityPublic } from "../../community";
+import { notFound } from "next/navigation";
 
 export default function PublicProfilePage() {
-  const {id} = useParams<{id:string}>();
-  return <CommunityPublic id={id} />;
+  notFound();
 }

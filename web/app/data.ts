@@ -46,7 +46,15 @@ export async function api<T>(path:string, method = "GET", body?:unknown, signal?
     const result = await response.json().catch(() => null);
     const issues = result?.issues?.map((item:{message:string}) => item.message.replace(/^Value error, /, ""));
     const limited = "短時間に多くのリクエストが送信されました。しばらく待ってから再度お試しください。";
-    const message = response.status === 429 ? limited : issues?.join(" ") || result?.detail || "通信に失敗しました。再度お試しください。";
+    const retryAfter = response.headers.get("Retry-After");
+    const wait = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) :
+      retryAfter ? Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000) : 0;
+    const detail = typeof result?.detail === "string" ? result.detail : "";
+    const message = response.status === 429
+      ? Number.isFinite(wait) && wait > 0
+        ? (detail || "利用制限に達しました。") + " " + wait + "秒後に再度お試しください。"
+        : detail || limited
+      : issues?.join(" ") || detail || "通信に失敗しました。再度お試しください。";
     throw new RequestError(response.status, typeof message === "string" ? message : "入力内容を確認してください。");
   }
   return response.status === 204 ? undefined as T : response.json();

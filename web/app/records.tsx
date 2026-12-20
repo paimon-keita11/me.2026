@@ -16,7 +16,7 @@ export function Interview({firstRun, ...actions}: InterviewActions & {firstRun:b
   const [mode, setMode] = useState<InterviewMode|null>(null);
   return <>
     <Title label="INTERVIEW" title="2026年の分身をつくる" description="あなたの言葉と記録から、今の自分を未来に残します。" />
-    {firstRun && !mode && <div className="notice"><span>まずは3問のインタビューから始められます。写真と診断は後から追加できます。</span><button className="text-link" onClick={actions.openHome}>後で作る</button></div>}
+    {firstRun && !mode && <div className="notice"><span>まずは3問のインタビューから始められます。写真は後から追加できます。</span><button className="text-link" onClick={actions.openHome}>後で作る</button></div>}
     {mode ? <InterviewFlow key={mode} mode={mode} leave={() => setMode(null)} {...actions} /> :
       <div className="cards two">
         <article className="panel padded select-card"><span className="mini-icon"><Sparkles size={22} /></span><h2>クイックインタビュー</h2><p>3つの質問から、今年の挑戦や来年の目標を残す。</p><button className="button primary" onClick={() => setMode("quick")}>3問で始める <ArrowRight size={17} /></button></article>
@@ -97,7 +97,7 @@ function InterviewEditor({mode, initial, leave, onCreated, openChat, openHome}: 
   </section>;
 }
 
-export function Memories({items, update, createNow, closeCreate, initialId}: {items:Memory[]; update:(items:Memory[])=>void; createNow:boolean; closeCreate:()=>void; initialId?:string}) {
+export function Memories({items, update, createNow, closeCreate, initialId, year, setYear}: {year:number; setYear:(year:number)=>void; items:Memory[]; update:(items:Memory[])=>void; createNow:boolean; closeCreate:()=>void; initialId?:string}) {
   const [query, setQuery] = useState("");
   const [month, setMonth] = useState(0);
   const [mode, setMode] = useState<"timeline"|"month">("timeline");
@@ -105,7 +105,10 @@ export function Memories({items, update, createNow, closeCreate, initialId}: {it
   const [deleting, setDeleting] = useState<Memory|null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const matching = items.filter(item => (item.title + " " + item.body).toLowerCase().includes(query.trim().toLowerCase()) && (!month || +item.date.slice(5,7) === month));
+  const currentYear = new Date().getFullYear();
+  const years = [...new Set([2026, currentYear, year, ...items.map(item => Number(item.date.slice(0,4)))])].sort((a,b) => b-a);
+  const yearItems = items.filter(item => Number(item.date.slice(0,4)) === year);
+  const matching = yearItems.filter(item => (item.title + " " + item.body).toLowerCase().includes(query.trim().toLowerCase()) && (!month || +item.date.slice(5,7) === month));
   const close = () => {setEditor(undefined); closeCreate();};
   const upsert = (saved:Memory) => {update([...items.filter(item => item.id !== saved.id), saved].sort((a,b) => b.date.localeCompare(a.date))); close();};
 
@@ -118,12 +121,14 @@ export function Memories({items, update, createNow, closeCreate, initialId}: {it
   }
 
   return <>
-    <Title label="MEMORIES" title="2026年の思い出" description="心が動いた瞬間も、ありふれた一日も、あなたの2026年。" />
+    <Title label="MEMORIES" title={year + "年の思い出"} description="その年の出来事を記録し、分身AIとの会話に残せます。" />
     <div className="panel padded">
-      <div className="filter-bar"><label className="search"><Search size={18} /><input aria-label="思い出を検索" value={query} onChange={event => setQuery(event.target.value)} placeholder="タイトルや本文で検索" /></label>
+      <div className="filter-bar"><label>対象年度<select value={year} onChange={event => setYear(Number(event.target.value))}>
+        {years.map(value => <option key={value} value={value}>{value}年</option>)}
+      </select></label><label className="search"><Search size={18} /><input aria-label="思い出を検索" value={query} onChange={event => setQuery(event.target.value)} placeholder="タイトルや本文で検索" /></label>
         <select aria-label="月で絞り込む" value={month} onChange={event => setMonth(+event.target.value)}><option value="0">すべての月</option>{Array.from({length:12}, (_,i) => <option key={i} value={i+1}>{i+1}月</option>)}</select>
         <div className="form-switch compact"><button className={mode === "timeline" ? "selected" : ""} onClick={() => setMode("timeline")}>時系列</button><button className={mode === "month" ? "selected" : ""} onClick={() => setMode("month")}>月別</button></div>
-        <button className="button primary" onClick={() => setEditor(null)}><Plus size={17} /> 思い出を追加</button>
+        <button className="button primary" onClick={() => setEditor(null)} disabled={year > currentYear}><Plus size={17} /> 思い出を追加</button>
       </div>
       {matching.length ? matching.map((item,index) => {
         const Icon = categoryIcons[item.category];
@@ -135,36 +140,35 @@ export function Memories({items, update, createNow, closeCreate, initialId}: {it
             <button className="icon-button" aria-label={item.title + "を削除"} onClick={() => {setDeleting(item); setError("");}}><Trash2 size={17} /></button>
           </div>
         </div>;
-      }) : <div className="empty"><CalendarDays size={26} /><p>{items.length ? "条件に合う思い出がありません。" : "思い出を登録すると、ここに表示されます。"}</p></div>}
+      }) : <div className="empty"><CalendarDays size={26} /><p>{yearItems.length ? "条件に合う思い出がありません。" : "思い出を登録すると、ここに表示されます。"}</p></div>}
     </div>
-    {(editor !== undefined || createNow) && <MemoryEditor initial={editor || null} close={close} save={upsert} />}
+    {year <= currentYear && (editor !== undefined || createNow) && <MemoryEditor year={year} initial={editor || null} close={close} save={upsert} />}
     {deleting && <Modal title="思い出を削除" close={() => {if (!busy) setDeleting(null);}}><p>「{deleting.title}」を削除しますか？</p><Issue message={error} />
       <div className="actions"><button className="button secondary" disabled={busy} onClick={() => setDeleting(null)}>キャンセル</button><button className="button danger" disabled={busy} onClick={() => void remove()}>削除する</button></div>
     </Modal>}
   </>;
 }
 
-function MemoryEditor({initial, close, save}: {initial:Memory|null; close:()=>void; save:(item:Memory)=>void}) {
+function MemoryEditor({initial, close, save, year}: {year:number; initial:Memory|null; close:()=>void; save:(item:Memory)=>void}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const today = new Date();
-  const date = today.getFullYear() === 2026 ? [2026, String(today.getMonth()+1).padStart(2,"0"), String(today.getDate()).padStart(2,"0")].join("-") : "2026-12-01";
+  const date = today.getFullYear() === year ? [year, String(today.getMonth()+1).padStart(2,"0"), String(today.getDate()).padStart(2,"0")].join("-") : year + "-01-01";
   return <Modal title={initial ? "思い出を編集" : "思い出を追加"} close={() => {if (!busy) close();}}>
     <form className="form" onSubmit={async event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
-      const data = {...Object.fromEntries(values), public:values.has("public"), emotion:values.get("emotion") || null};
+      const data = {...Object.fromEntries(values), public:initial?.public || false, emotion:values.get("emotion") || null};
       setError(""); setBusy(true);
       try {save(await api<Memory>("/memories" + (initial ? "/" + initial.id : ""), initial ? "PUT" : "POST", data));}
       catch (failure) {setError(errorText(failure));}
       finally {setBusy(false);}
     }}>
       <label>タイトル<input autoFocus name="title" required maxLength={50} defaultValue={initial?.title} /></label>
-      <div className="field-grid"><label>発生日<input type="date" name="date" required min="2026-01-01" max="2026-12-31" defaultValue={initial?.date || date} /></label>
+      <div className="field-grid"><label>発生日<input type="date" name="date" required min={year + "-01-01"} max={year + "-12-31"} defaultValue={initial?.date || date} /></label>
       <label>カテゴリ<select name="category" defaultValue={initial?.category || "その他"}>{CATEGORIES.map(item => <option key={item}>{item}</option>)}</select></label></div>
       <label>本文<textarea name="body" rows={5} maxLength={5000} required defaultValue={initial?.body} /></label>
       <label>感情<select name="emotion" defaultValue={initial?.emotion || ""}><option value="">自動で判定する</option>{EMOTIONS.map(item => <option key={item}>{item}</option>)}</select></label>
-      <label className="checkbox"><input type="checkbox" name="public" defaultChecked={initial?.public} />公開用の思い出として選択できるようにする</label>
       <Issue message={error} /><button className="button primary" disabled={busy}><Check size={17} />{busy ? "保存中…" : "保存する"}</button>
     </form>
   </Modal>;

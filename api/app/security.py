@@ -2,18 +2,24 @@ import base64
 import hashlib
 import os
 import secrets
-from datetime import timedelta
+from datetime import timedelta, timezone
+from email.utils import parsedate_to_datetime
+from math import ceil
 from hmac import compare_digest
 
 from fastapi import Cookie, Depends, HTTPException, Response
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from .db import AuthSession, Usage, User, get_db, now
+from .db import AdaptionDailyBudget, AdaptionInferenceWindow, AuthSession, Usage, User, get_db, now
 
 COOKIE = "me2026_session"
 SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 DAILY_LIMIT = max(1, int(os.getenv("DAILY_AI_REQUEST_LIMIT", "40")))
-RULES = {"chat": (10, 60), "encounter": (3, 60), "persona": (5, 3600), "analysis": (5, 3600), "recommend_reason": (4, 60)}
+ADAPTION_DAILY_LIMIT = max(0, int(os.getenv("ADAPTION_DAILY_REQUEST_LIMIT", "100")))
+ADAPTION_MINUTE_LIMIT = max(1, int(os.getenv("ADAPTION_REQUESTS_PER_MINUTE", "20")))
+RULES = {"chat": (10, 60), "encounter": (3, 60), "persona": (5, 3600), "recommend_reason": (4, 60)}
 
 
 def password_digest(password, salt):
@@ -84,3 +90,63 @@ def charge(db, user, action):
     if recent >= count or daily >= DAILY_LIMIT:
         raise HTTPException(429, "短時間に多くのリクエストが送信されました。しばらく待ってから再度お試しください。")
     db.add(Usage(owner=user.id, action=action))
+
+
+def adaption_window(db):
+    table = AdaptionInferenceWindow.__table__
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    db.execute(insert(table).values(id=1, reservations=[], blocked_until=0).on_conflict_do_nothing(
+        index_elements=[table.c.id]
+    ))
+    return db.scalar(select(AdaptionInferenceWindow).where(AdaptionInferenceWindow.id == 1)
+                     .with_for_update().execution_options(populate_existing=True))
+
+
+def upstream_wait(header, current):
+    value = (header or "").strip()
+    if value.isascii() and value.isdecimal() and len(value) <= 10:
+        return max(1, int(value))
+    try:
+        deadline = parsedate_to_datetime(value)
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=timezone.utc)
+        return max(1, ceil((deadline - current).total_seconds()))
+    except (ValueError, TypeError, OverflowError):
+        return 60
+
+
+def record_adaption_throttle(db, retry_after):
+    window = adaption_window(db)
+    current = now()
+    window.blocked_until = max(window.blocked_until, current.timestamp() + upstream_wait(retry_after, current))
+    remaining = ceil(window.blocked_until - current.timestamp())
+    db.commit()
+    return remaining
+
+
+def reserve_adaption(db):
+    if ADAPTION_DAILY_LIMIT == 0:
+        raise HTTPException(429, "Adaptionの利用枠が停止しています。")
+    window = adaption_window(db)
+    current = now()
+    timestamp = current.timestamp()
+    if window.blocked_until > timestamp:
+        raise HTTPException(429, "Adaptionの利用制限が解除されるまでお待ちください。",
+                            headers={"Retry-After": str(ceil(window.blocked_until - timestamp))})
+    reservations = [value for value in window.reservations if value > timestamp - 60]
+    if len(reservations) >= ADAPTION_MINUTE_LIMIT:
+        retry_after = ceil(reservations[-ADAPTION_MINUTE_LIMIT] + 60 - timestamp)
+        raise HTTPException(429, "Adaptionの毎分利用枠に達しました。",
+                            headers={"Retry-After": str(max(1, retry_after))})
+    window.reservations = sorted([*reservations, timestamp])
+
+    table = AdaptionDailyBudget.__table__
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    statement = insert(table).values(day=current.date().isoformat(), used=1)
+    statement = statement.on_conflict_do_update(
+        index_elements=[table.c.day],
+        set_={"used": table.c.used + 1},
+        where=table.c.used < ADAPTION_DAILY_LIMIT,
+    ).returning(table.c.used)
+    if db.scalar(statement) is None:
+        raise HTTPException(429, "本日のAdaption利用枠に達しました。")

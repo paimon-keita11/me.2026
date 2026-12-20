@@ -1,8 +1,8 @@
 # me.2026
 
-**2026年の自分を、未来に残そう。**
+**2026年のあなたを、未来に残す。**
 
-年度プロフィールに思い出と価値観を記録し、性格傾向を振り返りながら、関心の近い仲間を見つけるWebアプリです。2026年の分身AIとも話せます。既定はモック推論です。
+経験・価値観・性格・目標・話し方を記録し、年度を選んで当時の自分と話せるWebアプリです。回答が参照した記録を会話画面で確認できます。ローカル開発の既定はモック推論です。
 
 ```mermaid
 flowchart LR
@@ -10,7 +10,7 @@ flowchart LR
   Web --> Kong[Kong OSS]
   Kong --> API[FastAPI]
   API --> DB[(PostgreSQL)]
-  API --> AI[Adaption Stack / RAGチャット・任意の分析]
+  API --> AI[Adaption Stack / RAGチャット]
   API --> Image[Perfect Corp / 同意を得た人物アバター]
 ```
 
@@ -89,7 +89,7 @@ AdaptionのInference Stack `stack/gemma-4-26b-a4b-it-1` を使います。ベー
 2. `docker compose up --build -d --wait` で反映します。
 3. [ダッシュボード](http://localhost:3000) の「マイトーク」を開くと、チャットに「Adaption Stack（RAG）」と表示されます。架空のデモ記録で応答と参照した思い出を確認できます。
 
-有効化したチャットでは、認可済みの人格情報・選択された思い出・質問・直近最大6メッセージをAdaptionに送ります。会話履歴はPostgreSQLに保存し、Adaptionに応答の保存を要求しません。ツールはStackのデータセットを参照する `file_search` に限定し、MemoryとSelf-improvementをリクエスト側でも無効にします。応答取得に失敗した場合はエラーを返します。モックでチャットを動かすには `PERSONA_PROVIDER=mock` に戻してください。AI同士の交流と感情分析は従来の設定で動作します。[Responses API](https://docs.adaptionlabs.ai/api/python/resources/responses/methods/create) · [Stackのファイル検索](https://docs.adaptionlabs.ai/inference-stacks/key-concepts/#file-search)
+有効化したチャットでは、認可済みの人格情報・選択された思い出・質問・直近最大6メッセージをAdaptionに送ります。自分の分身と話す場合は、対象年度の保存済みプロフィールから経験、価値観、関心、スキル、目標、性格、一人称、話し方を参照します。会話履歴はPostgreSQLに保存し、Adaptionに応答の保存を要求しません。ツールはStackのデータセットを参照する `file_search` に限定し、MemoryとSelf-improvementをリクエスト側でも無効にします。応答取得に失敗した場合はエラーを返します。モックでチャットを動かすには `PERSONA_PROVIDER=mock` に戻してください。[Responses API](https://docs.adaptionlabs.ai/api/python/resources/responses/methods/create) · [Stackのファイル検索](https://docs.adaptionlabs.ai/inference-stacks/key-concepts/#file-search)
 
 ### Stackを単体で確認する
 
@@ -107,30 +107,24 @@ Pop-Location
 
 ## 新規登録から分身を作る
 
-「ログイン」から「新規登録」を選ぶと、登録と同時にログインし、2026年の分身インタビューが開きます。「後で作る」でホームに戻れます。中断する場合は「下書きを保存」を押し、次回は同じインタビュー形式を選びます。分身の作成後は、再ログインするとホームから始まります。写真、SNS、診断は任意です。
+「ログイン」から「新規登録」を選ぶと、年度プロフィールが開きます。話したい年度のプロフィールを保存すると、その年のマイトークを利用できます。2026年用のインタビューは年度プロフィールから開けます。
 
-ホームの「あなたの分身プロフィール」から年度を切り替え、保存済みのアバター、経験、価値観、診断、公開プロフィールに基づくおすすめを確認できます。分身AIのチャットとタイムカプセルの思い出は2026年が対象です。年度プロフィールは各年度の画面から削除できます。削除すると同年度の診断と公開が終了します。
+ホームで対象年度を切り替え、年度プロフィールと思い出を記録します。「マイトーク」で会話の年度を選び、「回答の根拠」を開くと、参照した思い出やプロフィールの経験を確認できます。「別の年度と比較」では登録内容の変化を振り返れます。既存の2026年の会話は同年度の履歴として引き継ぎます。
 
 ## Perfect Corpで人物アバターを作る
 
 マイページの「人物アバター」で対象年度、写真、スタイルを選び、プレビューして送信への同意を確認します。写真はJPEGまたはPNGで2 MB以下、縦横とも64〜4096ピクセルです。元写真はme.2026に保存しません。既定の `AVATAR_PROVIDER=mock` ではサンプル画像を保存します。
 
-保存済みの画像はホームに表示され、年度プロフィール側で「保存した人物アバターを公開する」を選ぶと公開ページにも表示されます。同じ写真・スタイルの通常送信は保存結果を再利用します。生成し直す場合は再生成のチェックを選びます。2027年以降のアバターは対象年度のプロフィールを先に保存してください。年度プロフィールの削除後も、保存済み画像はマイページで対象年度を選んで管理できます。
+ローカル開発で保存した画像はホームに表示されます。公開用構成では画像生成を無効化しています。同じ写真・スタイルの通常送信は保存結果を再利用します。生成し直す場合は再生成のチェックを選びます。2027年以降のアバターは対象年度のプロフィールを先に保存してください。年度プロフィールの削除後も、保存済み画像はマイページで対象年度を選んで管理できます。
 
 実画像生成は承認後、Git対象外の `.env` に `AVATAR_PROVIDER=perfect_corp` と `PERFECT_CORP_API_KEY` を設定して有効にします。V2ではAPIキーをそのままBearer認証に使用します。初回は `PERFECT_CORP_LIVE_LIMIT=1` とし、確認後は0へ戻してください。枠はこのDBで開始したタスク数で、通信が途中で失敗した場合も重複課金防止のため消費済みとして扱います。画像削除はme.2026に保存したコピーに適用されます。 [V2認証](https://docs.perfectcorp.com/develop/quick_start_guide) · [アバター単一画像APIと公表ユニット](https://docs.perfectcorp.com/reference/ai_avatar_generator#unit-consumption) · [外部サービスの保存・取り扱い条件](https://www.perfectcorp.com/perfectbeauty/youcam/privacy-policy-api)
 
-## 年度プロフィール・SNS・仲間探し
+## 提出版の機能範囲
 
-「年度プロフィール」で公開する経験・関心・目標を登録します。「プロフィール公開」と「レコメンド参加」は独立した設定で、両方が有効なユーザーを候補にします。SNSリンクも1件ずつ公開を設定できます。思い出・チャット履歴・個人用の分析要約は公開プロフィールに含めません。
-
-「性格傾向と相棒動物」は16問から8軸を計算し、固定規則と同点時の順序でエンターテインメントとして判定します。分析に使った経験や価値観を更新すると、診断には再実施が必要になり、公開側の動物表示を停止します。
-
-標準の `COMMUNITY_AI_PROVIDER=mock` では診断と推薦理由がルールベースで動きます。専用Stackが準備できたら、Git対象外の `.env` に `ADAPTION_API_KEY`、`ADAPTION_PERSONALITY_STACK`（性格傾向）、`ADAPTION_COMPATIBILITY_STACK`（推薦理由）を設定し、`COMMUNITY_AI_PROVIDER=adaption` でAPIコンテナを再起動します。識別子はAdaption管理画面の `stack/…` 形式を指定します。各専用Stackの未設定時は対象のAI操作で503を返します。人格チャットには引き続き `ADAPTION_MODEL` を使用します。外部アクセスは同意がある分析、または明示的な推薦理由の調整時に発生します。
-
-「仲間を探す」では、公開済みの価値観・関心・目標・得意分野・活動をサーバーで重み付けし、スコアの数値は画面に表示しません。非表示とブロックを解除できます。AIは公開情報だけから候補理由の重点を選び、表示文は照合できた公開情報から組み立てます。年度ごとの簡易比較では動物、関心、価値観、目標を表示します。
+提出版では年度プロフィール・思い出・本人との対話を提供します。探索、交流、マッチング、SNSの既存データは保持しています。公開用構成でこれらのAPIへのアクセスも停止します。
 
 ## 運用前に確認すること
 
 公開運用時はHTTPS、正式な送信元を指定した `WEB_ALLOWED_ORIGINS`、`COOKIE_SECURE=true`、`ENABLE_DEMO=false` を設定し、PostgreSQLの開発用パスワードを変更します。Kongのアクセスログはコンテナ内の `/tmp/me2026-access.log` にあります。公開運用ではアクセス制限、ログの保存期間とローテーション、バックアップ方針を設定してください。モデルの品質と遅延は、提供されたモデルで検証します。
 
-[実装計画](docs/implementation-plan.md) · [進捗と未実施事項](docs/progress.md) · [API仕様](docs/api.md)
+[実装計画](docs/implementation-plan.md) · [進捗](docs/progress.md) · [API仕様](docs/api.md) · [公開前レビュー](docs/security-review.md) · [コンテナ監査と公開用Compose](docs/container-audit.md) · [ハッカソンデモ・公開手順](docs/submission-launch.md) · [人格再現の評価結果](docs/persona-quality-evaluation.md) · [Adaption活用実績](docs/adaption-usage.md)

@@ -1,0 +1,20 @@
+x-demo-runtime: &demo-runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    <<: *demo-runtime
+  api:
+    <<: *demo-runtime
+    environment:
+      ADAPTION_REQUESTS_PER_MINUTE: "20"
+      DAILY_AI_REQUEST_LIMIT: "15"
+  gateway:
+    <<: *demo-runtime
+  web:
+    <<: *demo-runtime

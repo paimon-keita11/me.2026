@@ -1,0 +1,38 @@
+name: me2026-public
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${PUBLIC_POSTGRES_PASSWORD:?Set a separate production database password}
+  api:
+    environment:
+      DEPLOYMENT_PROFILE: public
+      DATABASE_URL: ""
+      POSTGRES_DB: ${POSTGRES_DB:-me2026}
+      POSTGRES_USER: ${POSTGRES_USER:-me2026}
+      POSTGRES_PASSWORD: ${PUBLIC_POSTGRES_PASSWORD:?Set a separate production database password}
+      PERSONA_PROVIDER: adaption
+      COMMUNITY_AI_PROVIDER: rules
+      EMOTION_PROVIDER: rules
+      AVATAR_PROVIDER: ${PUBLIC_AVATAR_PROVIDER:-disabled}
+      AVATAR_DAILY_LIMIT: "1"
+      ENABLE_DEMO: "false"
+      ENABLE_API_DOCS: "false"
+      COOKIE_SECURE: "true"
+      PERFECT_CORP_API_KEY: ${PUBLIC_PERFECT_CORP_API_KEY:-}
+      PERFECT_CORP_LIVE_LIMIT: ${PUBLIC_PERFECT_CORP_LIVE_LIMIT:-0}
+      ADAPTION_API_KEY: ${PUBLIC_ADAPTION_API_KEY:-}
+      ADAPTION_MODEL: ${PUBLIC_ADAPTION_MODEL:-}
+      ADAPTION_COMPATIBILITY_STACK: ""
+      PERSONA_MODEL_URL: ""
+      PERSONA_MODEL_TOKEN: ""
+      EMOTION_MODEL_URL: ""
+      EMOTION_MODEL_TOKEN: ""
+      ADAPTION_DAILY_REQUEST_LIMIT: ${PUBLIC_ADAPTION_DAILY_REQUEST_LIMIT:-0}
+      WEB_ALLOWED_ORIGINS: ${PUBLIC_WEB_ORIGIN:?Set the HTTPS application origin}
+    security_opt:
+      - no-new-privileges:true
+  gateway:
+    ports: !reset []
+  web:
+    security_opt:
+      - no-new-privileges:true

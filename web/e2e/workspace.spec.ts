@@ -2,7 +2,7 @@ import {expect, test} from "@playwright/test";
 
 test("landing, demo login, persistence, own chat, rating and report", async ({page}) => {
   await page.goto("/welcome");
-  await expect(page.getByRole("heading", {name:/2026年の自分を/})).toBeVisible();
+  await expect(page.getByRole("heading", {name:/2026年のあなたを/})).toBeVisible();
   await page.getByRole("link", {name:"タイムカプセルを開く"}).click();
   await page.getByRole("button", {name:/ケイ.*ITエンジニア/}).click();
   await expect(page.getByRole("heading", {name:"ケイさん、こんにちは。"})).toBeVisible();
@@ -31,29 +31,11 @@ test("landing, demo login, persistence, own chat, rating and report", async ({pa
   await expect(page.locator(".report-number")).toContainText("5");
 });
 
-test("public visibility and AI encounter of four turns", async ({page}) => {
-  await page.goto("/?login=1");
-  await page.getByRole("button",{name:/ケイ.*ITエンジニア/}).click();
-  await expect(page.getByRole("heading",{name:"ケイさん、こんにちは。"})).toBeVisible();
-  await page.getByRole("button",{name:"マイページ",exact:true}).click();
-  await page.getByLabel("公開範囲").selectOption("encounters");
-  await page.getByLabel("趣味",{exact:true}).check();
-  await page.getByRole("button",{name:"プレビューして確認"}).click();
-  await page.getByRole("button",{name:"この内容で保存する"}).click();
-  await expect(page.getByRole("status")).toContainText("公開設定を保存しました。");
-  await page.getByRole("button",{name:"分身を探索",exact:true}).click();
-  await page.locator(".person-card").filter({has:page.getByRole("heading",{name:"ミナ",exact:true})})
-    .getByRole("button",{name:"プロフィールを見る"}).click();
-  await page.getByRole("button",{name:"AI同士で交流"}).click();
-  await page.getByRole("button",{name:"交流を始める"}).click();
-  await expect(page.locator(".encounter-line")).toHaveCount(4);
-  await expect(page.locator(".encounter-summary")).toContainText("コーヒー");
-});
-
 test("interview draft, review, and persona creation", async ({page}) => {
   await page.goto("/?login=1");
   await page.getByRole("button",{name:/ソラ.*旅好き/}).click();
-  await page.getByRole("button",{name:"分身をつくる",exact:true}).click();
+  await page.getByRole("button",{name:"年度プロフィール",exact:true}).click();
+  await page.getByRole("button",{name:"2026年のインタビューを開く"}).click();
   await page.getByRole("button",{name:"3問で始める"}).click();
   await page.getByLabel("今年一番頑張ったことは何ですか？").fill("Every day I wrote.");
   await page.getByRole("button",{name:"下書きを保存"}).click();

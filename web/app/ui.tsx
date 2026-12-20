@@ -20,13 +20,14 @@ export function Modal({title, close, children}: {title:string; close:()=>void; c
   </dialog>;
 }
 
-export function useRemote<T>(path:string) {
+export function useRemote<T>(path:string|null) {
   const [result, setResult] = useState<T|null>(null);
   const [issue, setIssue] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    const controller = new AbortController();
     setResult(null); setIssue("");
+    if (!path) return;
+    const controller = new AbortController();
     api<T>(path, "GET", undefined, controller.signal)
       .then(setResult).catch(error => { if (error.name !== "AbortError") setIssue(errorText(error)); });
     return () => controller.abort();

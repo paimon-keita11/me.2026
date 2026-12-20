@@ -51,11 +51,16 @@ def owned(db, user, job_id, lock=False):
 
 
 @router.get("/templates")
-async def list_templates(_user=AUTH):
+async def list_templates(_user=AUTH, db=DB):
+    if AVATAR_MODE == "disabled":
+        return {"provider": "disabled", "enabled": False, "templates": []}
     if AVATAR_MODE == "mock":
         return {"provider": "mock", "enabled": True, "templates": [{"id": key, "name": value[0]} for key, value in MOCK_STYLES.items()]}
+    budget = db.get(AvatarBudget, 1)
+    if (budget.used if budget else 0) >= LIVE_LIMIT:
+        return {"provider": AVATAR_MODE, "enabled": False, "templates": []}
     try:
-        return {"provider": AVATAR_MODE, "enabled": LIVE_LIMIT > 0, "templates": await PerfectCorp().templates()}
+        return {"provider": AVATAR_MODE, "enabled": True, "templates": await PerfectCorp().templates()}
     except PerfectCorpError:
         raise HTTPException(503, "アバターのスタイルを取得できませんでした。")
 
@@ -162,7 +167,7 @@ def get_image(job_id: str, user=AUTH, db=DB):
     job = owned(db, user, job_id)
     if job.status != "ready" or not job.image:
         raise HTTPException(404, "画像が見つかりません。")
-    return Response(job.image, media_type="image/jpeg")
+    return Response(job.image, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @router.delete("/{job_id}", status_code=204)

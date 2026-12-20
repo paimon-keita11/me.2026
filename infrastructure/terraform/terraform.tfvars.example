@@ -1,0 +1,5 @@
+# Set only public values. Export TF_VAR_operator_public_key from the .pub file.
+# name = "me2026-hackathon"
+# ubuntu_ami_id = "ami-00000000000000000"
+# expected_aws_account_id = "000000000000" # Optional: only the reviewed account ID.
+# public_hostname = "me-2026.duckdns.org" # Defaults to the reserved demo hostname.

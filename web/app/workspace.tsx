@@ -2,19 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, ArrowUpRight, AudioLines, BarChart3, CalendarDays, ChevronRight, Compass, Database, HeartHandshake, House, LogIn, Menu, Moon, Orbit, Plus, Sparkles, Sun, UserRound, UsersRound, X } from "lucide-react";
-import { api, DEMOS, errorText, Health, Memory, previewMemories, PublicPersona, RequestError, Section, User } from "./data";
+import { ArrowRight, ArrowUpRight, AudioLines, BarChart3, CalendarDays, ChevronRight, Database, House, LogIn, Menu, Moon, Orbit, Plus, Sparkles, Sun, UserRound, X } from "lucide-react";
+import { api, DEMOS, errorText, Health, Memory, previewMemories, RequestError, Section, User } from "./data";
 import { Avatar, Capsule, categoryIcons } from "./visuals";
-import { Account, Chat, Discover, Encounters, Interview, Memories, Report } from "./views";
+import { Account, Chat, Interview, Memories, Report } from "./views";
 import { Modal } from "./ui";
-import { CommunityProfiles, CommunityRecommendations } from "./community";
+import { CommunityProfiles } from "./community";
 import { YearOverview } from "./year-overview";
 
 const navigation = [
-  ["home", "ホーム", House], ["memories", "思い出", CalendarDays], ["interview", "分身をつくる", Sparkles],
-  ["chat", "マイトーク", AudioLines], ["discover", "分身を探索", Compass], ["encounters", "AI同士の交流", UsersRound],
-  ["recommendations", "仲間を探す", HeartHandshake], ["report", "年間レポート", BarChart3],
-  ["community", "年度プロフィール", UserRound], ["account", "マイページ", UserRound],
+  ["home", "ホーム", House], ["community", "年度プロフィール", UserRound], ["memories", "思い出", CalendarDays],
+  ["chat", "マイトーク", AudioLines], ["report", "年間レポート", BarChart3], ["account", "マイページ", UserRound],
 ] as const;
 
 export default function Workspace() {
@@ -23,7 +21,6 @@ export default function Workspace() {
   const [user, setUser] = useState<User|null>(null);
   const [health, setHealth] = useState<Health|null>(null);
   const [items, setItems] = useState<Memory[]>([]);
-  const [target, setTarget] = useState<PublicPersona|null>(null);
   const [login, setLogin] = useState(false);
   const [afterLogin, setAfterLogin] = useState<Section>("home");
   const [reading, setReading] = useState<string|undefined>();
@@ -43,7 +40,6 @@ export default function Workspace() {
     }
     api<User>("/users/me").then(next => {
       setUser(next);
-      if (!next.demo && !next.persona) setSection("interview");
     }).catch(error => {
       if (requestedLogin) setLogin(true);
       if (!(error instanceof RequestError && error.status === 401)) setNotice("APIに接続できないため、サンプルを表示しています。");
@@ -66,7 +62,7 @@ export default function Workspace() {
   useEffect(() => {
     if (!user) return;
     function expire() {
-      setUser(null); setItems([]); setTarget(null); setReading(undefined); setEditNew(false);
+      setUser(null); setItems([]); setReading(undefined); setEditNew(false);
       setAfterLogin("home"); setSection("home"); setYear(2026); setLogin(true);
       setNotice("ログインの有効期限が切れました。もう一度ログインしてください。");
     }
@@ -81,26 +77,20 @@ export default function Workspace() {
       setLogin(true);
       return;
     }
-    if (user && !user.persona && (next === "chat" || next === "encounters")) {
-      setTarget(null); setSection("interview"); setNotice("この機能を利用するには、先に分身AIを作成してください。");
-      window.scrollTo({top:0});
-      return;
-    }
-    if (next !== "memories") setReading(undefined);
+    if (next !== "memories") { setReading(undefined); setEditNew(false); }
     setSection(next);
-    if (next !== "chat" && next !== "encounters") setTarget(null);
     window.scrollTo({top:0});
   };
   const openAuth = () => { setAfterLogin("home"); setLogin(true); };
-  const add = () => { setReading(undefined); setEditNew(true); go("memories"); };
+  const add = () => { if (year > new Date().getFullYear()) setYear(new Date().getFullYear()); setReading(undefined); setEditNew(true); go("memories"); };
   const markTheme = () => {
     localStorage.setItem("me2026-theme", dark ? "light" : "dark");
     setDark(!dark);
   };
   const displayItems = user ? items : previewMemories;
-  const activeTitle = navigation.find(([key]) => key === section)?.[1];
-  const demo = health?.persona_provider === "mock" || !health;
-  const signedOut = () => { setUser(null); setItems([]); setTarget(null); setReading(undefined); setEditNew(false); setYear(2026); setSection("home"); };
+  const activeTitle = section === "interview" ? "インタビュー" : navigation.find(([key]) => key === section)?.[1];
+  const demo = health?.persona_provider === "mock";
+  const signedOut = () => { setUser(null); setItems([]); setReading(undefined); setEditNew(false); setYear(2026); setSection("home"); };
 
   return <div className="shell">
     {menu && <button className="drawer-backdrop" aria-label="メニューを閉じる" onClick={() => setMenu(false)} />}
@@ -108,10 +98,9 @@ export default function Workspace() {
       <Link className="brand" href="/welcome"><span className="brand-icon"><Orbit size={23} /></span><span>me<span>.2026</span></span></Link>
       <nav aria-label="メインメニュー">
         <div className="nav-group-label">マイカプセル</div>
-        {navigation.map(([key,label,Icon], index) => <div key={key}>
-          {index === 4 && <div className="nav-group-label">交流と振り返り</div>}
+        {navigation.map(([key,label,Icon]) => <div key={key}>
           <button className={"nav-link " + (key === section ? "active" : "")} aria-current={section === key ? "page" : undefined}
-            onClick={() => { if (key === "chat" || key === "encounters") setTarget(null); go(key); }}>
+            onClick={() => go(key)}>
             <Icon size={18} strokeWidth={1.8} />{label}{section === key && <span className="nav-dot" />}
           </button>
         </div>)}
@@ -136,35 +125,31 @@ export default function Workspace() {
       </header>
       <main className="main">
         {notice && <div className="notice" role="status">{notice}<button className="icon-button" aria-label="通知を閉じる" onClick={() => setNotice("")}><X size={16} /></button></div>}
-        {section === "home" && <Dashboard user={user} items={displayItems} go={go} add={add} openMemory={id => {setReading(id); go("memories");}}>
+        {section === "home" && <Dashboard user={user} items={displayItems.filter(item => item.date.startsWith("2026-"))} go={go} add={add} openMemory={id => {setReading(id); go("memories");}}>
           {user && <YearOverview key={user.id} user={user} items={items} year={year} setYear={setYear} go={go} />}
         </Dashboard>}
         {user && <>
-          {section === "memories" && <Memories key={reading || "list"} initialId={reading} items={items} update={setItems} createNow={editNew} closeCreate={() => setEditNew(false)} />}
+          {section === "memories" && <Memories key={reading || year} year={year} setYear={setYear} initialId={reading} items={items} update={setItems} createNow={editNew} closeCreate={() => setEditNew(false)} />}
           {section === "interview" && <Interview firstRun={!user.persona} onCreated={setUser} openChat={() => go("chat")} openHome={() => go("home")} />}
-          {section === "chat" && <Chat key={target?.id || "self"} user={user} target={target} go={go} provider={health?.persona_provider} />}
-          {section === "discover" && <Discover onChat={person => { setTarget(person); go("chat"); }}
-            onEncounter={person => { setTarget(person); go("encounters"); }} />}
-          {section === "encounters" && <Encounters user={user} initial={target} openSettings={() => go("account")} />}
+          {section === "chat" && <Chat key={year} year={year} setYear={setYear} user={user} items={items} openMemory={id => {setReading(id); go("memories");}} go={go} provider={health?.persona_provider} />}
           {section === "report" && <Report />}
-          {section === "community" && <CommunityProfiles year={year} setYear={setYear} />}
-          {section === "recommendations" && <CommunityRecommendations configure={() => go("community")} />}
-          {section === "account" && <Account avatarYear={year} user={user} memories={items} update={setUser} signedOut={signedOut} />}
+          {section === "community" && <CommunityProfiles year={year} setYear={setYear} openInterview={() => go("interview")} />}
+          {section === "account" && <Account avatarYear={year} user={user} update={setUser} signedOut={signedOut} />}
         </>}
       </main>
     </div>
-    {login && <AuthDialog demoEnabled={health?.demo_enabled !== false} close={() => { setLogin(false); setEditNew(false); }}
-      onLogin={next => { setUser(next); setLogin(false); setSection(next.demo ? afterLogin : next.persona ? "home" : "interview"); setNotice(""); window.scrollTo({top:0}); }} />}
+    {login && <AuthDialog demoEnabled={health?.demo_enabled === true} close={() => { setLogin(false); setEditNew(false); }}
+      onLogin={(next, registered) => { setUser(next); setLogin(false); setSection(registered && afterLogin === "home" ? "community" : afterLogin); setNotice(""); window.scrollTo({top:0}); }} />}
   </div>;
 }
 
-function AuthDialog({demoEnabled, close, onLogin}: {demoEnabled:boolean; close:()=>void; onLogin:(user:User)=>void}) {
+function AuthDialog({demoEnabled, close, onLogin}: {demoEnabled:boolean; close:()=>void; onLogin:(user:User,registered:boolean)=>void}) {
   const [mode, setMode] = useState<"login"|"register">("login");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function authenticate(path:string, values:Record<string, unknown>) {
     setBusy(true); setError("");
-    try { onLogin(await api<User>("/auth/" + path, "POST", values)); }
+    try { onLogin(await api<User>("/auth/" + path, "POST", values), path === "register"); }
     catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
   }
@@ -193,10 +178,10 @@ function Dashboard({user, items, go, add, openMemory, children}: {user:User|null
   return <>
     <div className="page-intro"><p className="overline"><span /> MY TIME CAPSULE</p>
       <h1>{user ? user.profile.name + "さん、こんにちは。" : "あなたの2026年"}</h1>
-      <p>2026年の自分を知り、未来の仲間と出会う。</p>
+      <p>2026年のあなたを、未来に残す。</p>
     </div>
     {children}
-    <div className="dashboard-top">
+    {!user && <div className="dashboard-top">
       <section className="hero"><Capsule /><div className="hero-copy">
         <p className="hero-label"><Sparkles size={15} /> 2026 タイムカプセル</p>
         <h2>2026年の自分を、<br />未来に残そう。</h2>
@@ -211,7 +196,7 @@ function Dashboard({user, items, go, add, openMemory, children}: {user:User|null
         <div className="status-line"><i className={ready ? "ready" : ""} /><div><b>{ready ? "分身AIが話せる状態です" : "分身AIをつくりましょう"}</b><small>{user ? "2026年のあなた" : "ケイ · サンプルの分身"}</small></div></div>
         <button className="text-link" onClick={() => go("interview")}>{ready ? "インタビューを開く" : "インタビューを始める"}<ArrowRight size={16} /></button>
       </section>
-    </div>
+    </div>}
     <div className="dashboard-bottom">
       <section className="panel recent"><div className="panel-header"><div><h2>最近の思い出</h2><p>2026年に残した出来事</p></div><button className="text-link" onClick={() => go("memories")}>すべて見る <ChevronRight size={16} /></button></div>
         {recent.length ? recent.map((item,index) => {

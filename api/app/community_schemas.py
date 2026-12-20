@@ -2,10 +2,9 @@ from ipaddress import ip_address
 from typing import Annotated, Literal
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-Rating = Annotated[int, Field(strict=True, ge=1, le=5)]
 SITE_HOSTS = {
     "github": {"github.com", "www.github.com"},
     "x": {"x.com", "twitter.com", "www.x.com", "www.twitter.com"},
@@ -30,10 +29,19 @@ class CommunityInput(Payload):
     looking_for: list[Tag] = Field(default_factory=list, max_length=12)
     goals: list[Tag] = Field(default_factory=list, max_length=12)
     experiences: list[Tag] = Field(default_factory=list, max_length=12)
+    personality: str = Field(default="", max_length=300)
+    pronoun: str = Field(default="", max_length=30)
+    tone: str = Field(default="", max_length=160)
     public: bool = False
     recommend: bool = False
     show_avatar: bool = False
-    show_animal: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_profile(cls, data):
+        if isinstance(data, dict) and "show_animal" in data:
+            return {key: value for key, value in data.items() if key != "show_animal"}
+        return data
 
 
 class SocialInput(Payload):
@@ -71,13 +79,3 @@ class SocialInput(Payload):
 
 class RelationshipInput(Payload):
     action: Literal["hide", "block", "clear"]
-
-
-class DiagnosisInput(Payload):
-    answers: list[Rating] = Field(min_length=16, max_length=16)
-    consent_ai: bool = False
-
-
-class Traits(Payload):
-    summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=420)]
-    traits: list[Tag] = Field(default_factory=list, max_length=6)
