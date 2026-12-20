@@ -6,13 +6,16 @@
 
 ```mermaid
 flowchart LR
-  Browser[ブラウザー] --> Web[Next.js]
+  Browser[ブラウザー] --> Edge[Caddy / HTTPS・審査用認証]
+  Edge --> Web[Next.js]
   Web --> Kong[Kong OSS]
   Kong --> API[FastAPI]
   API --> DB[(PostgreSQL)]
   API --> AI[Adaption Stack / RAGチャット]
   API --> Image[Perfect Corp / 同意を得た人物アバター]
 ```
+
+上はAWS公開版の構成です。ローカルではブラウザーからNext.jsへ直接接続します。
 
 ## 審査用デモ
 
@@ -38,7 +41,7 @@ docker compose up --build -d --wait
 | --- | --- |
 | [http://localhost:3000](http://localhost:3000) | ダッシュボード |
 | [http://localhost:3000/welcome](http://localhost:3000/welcome) | ランディングページ |
-| [http://localhost:8200/api/v1/docs](http://localhost:8200/api/v1/docs) | Kong経由のSwagger UI |
+| [http://localhost:8200/api/v1/docs](http://localhost:8200/api/v1/docs) | ローカルで `ENABLE_API_DOCS=true` にした場合のSwagger UI |
 | [http://localhost:8200/api/v1/health](http://localhost:8200/api/v1/health) | API稼働確認 |
 
 「ログイン」からケイ、ミナ、ソラ、ユウ、アオイを選べます。デモログインのたびに専用の作業用アカウントを作ります。同じブラウザーでログイン状態のまま再読み込みすれば記録は維持されます。継続利用には新規登録を使用してください。[デモ手順](docs/demo.md)
@@ -125,7 +128,7 @@ Pop-Location
 
 マイページの「人物アバター」で対象年度、写真、スタイルを選び、プレビューして送信への同意を確認します。写真はJPEGまたはPNGで2 MB以下、縦横とも64〜4096ピクセルです。元写真はme.2026に保存しません。既定の `AVATAR_PROVIDER=mock` ではサンプル画像を保存します。
 
-生成済み画像はホームの「プロフィールの準備状況」の上に表示されます。AWSデモでは、承認済みの共通枠の範囲で、1ユーザーにつき1日1回まで生成できます。同じ写真・スタイルの通常送信は保存結果を再利用します。生成し直す場合は再生成のチェックを選びます。2027年以降のアバターは対象年度のプロフィールを先に保存してください。年度プロフィールの削除後も、保存済み画像はマイページで対象年度を選んで管理できます。
+生成済み画像はホームの「プロフィールの準備状況」の上に表示されます。AWSデモでの新規生成は、事前に承認した共通枠の範囲で1ユーザーにつき1日1回までです。提出時点では共通枠を使い切っているため、実生成とホーム表示は提出動画で確認できます。同じ写真・スタイルの通常送信は保存結果を再利用します。生成し直す場合は再生成のチェックを選びます。2027年以降のアバターは対象年度のプロフィールを先に保存してください。年度プロフィールの削除後も、保存済み画像はマイページで対象年度を選んで管理できます。
 
 実画像生成は承認後、Git対象外の `.env` に `AVATAR_PROVIDER=perfect_corp` と `PERFECT_CORP_API_KEY` を設定して有効にします。V2ではAPIキーをそのままBearer認証に使用します。初回は `PERFECT_CORP_LIVE_LIMIT=1` とし、確認後は0へ戻してください。枠はこのDBで開始したタスク数で、通信が途中で失敗した場合も重複課金防止のため消費済みとして扱います。画像削除はme.2026に保存したコピーに適用されます。 [V2認証](https://docs.perfectcorp.com/develop/quick_start_guide) · [アバター単一画像APIと公表ユニット](https://docs.perfectcorp.com/reference/ai_avatar_generator#unit-consumption) · [外部サービスの保存・取り扱い条件](https://www.perfectcorp.com/perfectbeauty/youcam/privacy-policy-api)
 
