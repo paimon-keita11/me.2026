@@ -12,3 +12,35 @@ test-results/
 playwright-report/
 web/next-env.d.ts
 *.tsbuildinfo
+
+# Terraform local state, variables and plans
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.tfplan.*
+crash.log
+crash.*.log
+.terraformrc
+terraform.rc
+.env.production
+
+# Local credentials, environment overrides, and deployment artifacts
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.aws/
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+reviewer-password
+infrastructure/*.ami-review.json

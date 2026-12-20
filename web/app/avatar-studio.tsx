@@ -23,10 +23,10 @@ function encodePhoto(file:File):Promise<string> {
 }
 
 export function AvatarStudio({initialYear}: {initialYear:number}) {
-  const [year, setYear] = useState(initialYear);
+  const [year, setYear] = useState(Math.max(2026,initialYear));
   const profileYears = useRemote<number[]>("/community/me");
   const imageYears = useRemote<number[]>("/avatars/years");
-  const years = [...(profileYears.result || [2026]), ...(imageYears.result || [])];
+  const years = [...(profileYears.result || [2026]), ...(imageYears.result || [])].filter(value => value >= 2026);
   return <AvatarYear key={year} year={year} years={years} setYear={setYear} />;
 }
 
@@ -77,6 +77,7 @@ function AvatarYear({year, years, setYear}: {year:number; years:number[]; setYea
       jobs.setResult(previous => [next, ...(previous || []).filter(job => job.id !== next.id)]);
       setPhoto(null); setPreview(""); setConsent(false); setRegenerationKey(null);
       form.reset();
+      if (!mock) catalog.retry();
     } catch (failure) {setError(errorText(failure));}
     finally {setBusy(false);}
   }
@@ -91,12 +92,15 @@ function AvatarYear({year, years, setYear}: {year:number; years:number[]; setYea
     finally {setBusy(false);}
   }
 
+  if (catalog.result?.provider === "disabled" && !jobs.result?.length) return null;
+
   return <section className="panel padded avatar-studio">
     <div className="panel-kicker"><span className="mini-icon"><ImagePlus size={20} /></span><h2>{year}年の人物アバター</h2></div>
     <label className="avatar-year">アバターの対象年度<select value={year} disabled={busy} onChange={event => setYear(Number(event.target.value))}>
       {[...new Set([...years,year])].sort().map(value => <option key={value} value={value}>{value}年</option>)}
     </select></label>
     {!catalog.result ? <LoadState issue={catalog.issue} retry={catalog.retry} /> :
+      !catalog.result.enabled ? <p className="muted">新しいアバターの生成枠は現在ありません。</p> :
       <form className="form" onSubmit={event => void generate(event)}>
         {mock && <p className="muted">デモモードでは、選んだ写真を外部に送信せずサンプル画像を表示します。</p>}
         <label>スタイル<select value={template} onChange={event => {setTemplate(event.target.value); setRegenerationKey(null);}} required>
@@ -125,14 +129,14 @@ function AvatarYear({year, years, setYear}: {year:number; years:number[]; setYea
         }} /></label>
         {preview && <img className="avatar-preview" src={preview} alt="アップロード前の写真プレビュー" />}
         <label className="checkbox"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} required />
-          本人の写真を使用し、実画像生成時にPerfect Corpへ送信することに同意します
+          自分の写真を使用し、アバター生成のためにPerfect Corpへ送信することに同意します。
         </label>
+        {!mock && <p className="muted">me.2026には生成結果を保存します。<a href="https://www.perfectcorp.com/perfectbeauty/youcam/privacy-policy-api" target="_blank" rel="noreferrer">Perfect Corpの写真の取り扱い</a></p>}
         <label className="checkbox">
           <input type="checkbox" checked={!!regenerationKey} onChange={event => setRegenerationKey(event.target.checked ? crypto.randomUUID() : null)} />
           同じ写真とスタイルでも新しく生成する
         </label>
-        {!catalog.result.enabled && <p className="muted">実画像生成の許可枠が設定されていません。</p>}
-        <button className="button primary" disabled={!catalog.result.enabled || !consent || !photo || !template || Boolean(pending) || busy}>
+        <button className="button primary" disabled={!consent || !photo || !template || Boolean(pending) || busy}>
           <ImagePlus size={17} />{busy ? "処理中…" : "アバターを生成"}
         </button>
       </form>}

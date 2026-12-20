@@ -139,3 +139,43 @@ def test_v2_single_photo_contract_and_no_asset_authorization(monkeypatch):
     assert not perfect_corp.permitted_asset("https://127.0.0.1/photo")
     assert not perfect_corp.permitted_asset("https://yce-api-01.makeupar.com.attacker.invalid/upload")
     assert not perfect_corp.permitted_asset("https://someone@yce-api-01.makeupar.com/upload")
+
+def test_avatar_shared_budget_and_private_image_after_exhaustion(client, monkeypatch):
+    calls = []
+
+    class StubProvider:
+        async def templates(self):
+            return [{"id": "approved-style", "name": "Approved Style"}]
+
+        async def start(self, image, template):
+            calls.append(template)
+            return "mock-task"
+
+        async def poll(self, external_id):
+            return "ready", perfect_corp.mock_image("studio")
+
+    monkeypatch.setattr(avatar_routes, "AVATAR_MODE", "perfect_corp")
+    monkeypatch.setattr(avatar_routes, "DAILY_LIMIT", 1)
+    monkeypatch.setattr(avatar_routes, "LIVE_LIMIT", 1)
+    monkeypatch.setattr(avatar_routes, "PerfectCorp", StubProvider)
+    demo(client)
+    endpoint = PREFIX + "/avatars"
+    assert client.get(endpoint + "/templates").json()["enabled"]
+    original_owner = client.cookies.get("me2026_session")
+    data = {"photo": photo(), "template": "approved-style", "consent": True}
+    created = client.post(endpoint, json=data)
+    assert created.status_code == 202, created.text
+    job_url = endpoint + "/" + created.json()["id"]
+    assert client.post(endpoint, json=data).json()["id"] == created.json()["id"]
+    assert client.post(endpoint, json={**data, "regeneration_key": str(uuid4())}).status_code == 429
+
+    demo(client, "mina")
+    assert client.get(endpoint + "/templates").json() == {
+        "provider": "perfect_corp", "enabled": False, "templates": [],
+    }
+    assert client.post(endpoint, json=data).status_code == 429
+    assert client.get(job_url + "/image").status_code == 404
+    client.cookies.set("me2026_session", original_owner)
+    assert client.get(job_url).json()["status"] == "ready"
+    assert client.get(job_url + "/image").headers["content-type"] == "image/jpeg"
+    assert calls == ["approved-style"]

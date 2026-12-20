@@ -66,8 +66,8 @@ class MemoryInput(Input):
     @field_validator("date")
     @classmethod
     def year(cls, value):
-        if value.year != 2026:
-            raise ValueError("2026年の日付を選択してください。")
+        if not 1900 <= value.year <= date.today().year:
+            raise ValueError("過去または今年の日付を選択してください。")
         return value
 
 
@@ -78,6 +78,7 @@ class Publication(Input):
 
 
 class ChatInput(Input):
+    year: int = Field(default=2026, ge=1900, le=2100)
     target: str | None = Field(default=None, max_length=36)
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 

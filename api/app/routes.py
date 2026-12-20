@@ -9,15 +9,16 @@ from datetime import timedelta
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from . import providers, schemas
-from .community_routes import exclusions
+from .community_routes import exclusions, snapshot
 from .content import questions, seed_demo
 from .db import Encounter, Memory, Message, Room, User, get_db, iso_now, now
-from .security import COOKIE, charge, current_user, end_session, lock_user, password_hash, sign_in, verify_password
+from .deployment import PUBLIC_DEPLOYMENT
+from .security import COOKIE, charge, current_user, end_session, lock_user, password_hash, reserve_adaption, sign_in, verify_password
 
 router = APIRouter(prefix="/api/v1")
 DB = Depends(get_db)
@@ -234,9 +235,26 @@ def target_for(db, user, target_id, encounter=False):
     return target
 
 
-def model_context(db, user, public):
+def model_context(db, user, public, year=2026):
     if not public:
-        return {**user.profile, **(user.persona or {})}, owned_memories(db, user.id)
+        yearly = snapshot(db, user.id, year)
+        context = {**user.profile, **(user.persona or {})} if year == 2026 else {}
+        records = [item for item in owned_memories(db, user.id) if item["date"][:4] == str(year)]
+        if yearly:
+            data = yearly.data
+            context.pop("occupation", None)
+            context.update(name=data["display_name"], bio=data.get("bio", ""), hobbies=data.get("interests", []))
+            context["yearly_profile"] = {
+                field: data.get(field, []) for field in ("experiences", "values", "interests", "skills", "goals")
+            }
+            for field in ("pronoun", "tone", "personality"):
+                if data.get(field):
+                    context[field] = data[field]
+            for experience in dict.fromkeys(data.get("experiences", [])):
+                reference = hashlib.sha256(f"{year}:{experience}".encode()).hexdigest()[:24]
+                records.append({"id": "experience-" + reference, "title": experience, "body": experience,
+                                "date": f"{year:04d}", "category": "経験"})
+        return {**context, "year": year}, records
     details = public_details(db, user)
     persona = {**details["profile"], **{key: details[key] for key in ("goal", "challenge") if key in details}}
     if "style" in (user.publication or {}).get("fields", []):
@@ -249,21 +267,24 @@ def public_version(db, user):
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-def ranked_memories(items, text):
-    relevant = ("思い出", "2026", "今年", "経験", "頑張", "挑戦", "趣味", "仕事", "資格", "旅", "写真")
+def ranked_memories(items, text, year=2026):
+    relevant = ("思い出", str(year), "今年", "経験", "頑張", "挑戦", "趣味", "仕事", "資格", "旅", "写真")
     folded = text.casefold()
     matching = [item for item in items if any(word and word.casefold() in folded for word in (item["title"], item["category"]))]
     return (matching or (items if any(word in folded for word in relevant) else []))[:4]
 
 
 async def reply(persona, items, history, text, emotion, *, chat=False):
+    if PUBLIC_DEPLOYMENT and not chat:
+        raise ValueError("Persona encounters are unavailable in public deployment")
     provider = providers.adaption_persona_provider if chat and providers.PERSONA_MODE == "adaption" else providers.persona_provider
     return await asyncio.wait_for(provider.generate_reply(
         persona, items, history, text, emotion), timeout=providers.TIMEOUT)
 
 
-def chat_room(db, user, target_id):
-    return db.scalar(select(Room).where(Room.owner == user.id, Room.target == target_id))
+def chat_room(db, user, target_id, year=2026):
+    return db.scalar(select(Room).where(Room.owner == user.id, Room.target == target_id, Room.year == year)
+                     .order_by(Room.created_at, Room.id))
 
 
 def messages(db, room):
@@ -280,43 +301,73 @@ def visible_messages(history, available, version=None):
             for message in history if not version or message["role"] == "user" or message.get("public_version") == version]
 
 
+def own_chat_year(db, user, year):
+    if year > now().year:
+        raise HTTPException(409, "未来の年度はプロフィールの記録まで利用できます。")
+    return (year == 2026 and bool(user.persona)) or snapshot(db, user.id, year) is not None
+
+
 @router.get("/chats")
-def chat_history(target: str | None = None, user=AUTH, db=DB):
-    if not target and not user.persona:
-        return []
-    partner = target_for(db, user, target or user.id)
+def chat_history(target: str | None = None, year: int = Query(2026, ge=1900, le=2100), user=AUTH, db=DB):
+    if target and target != user.id:
+        if PUBLIC_DEPLOYMENT or year != 2026:
+            raise missing()
+        partner = target_for(db, user, target)
+    else:
+        if not own_chat_year(db, user, year):
+            return []
+        partner = user
     public = partner.id != user.id
-    _, available = model_context(db, partner, public)
+    _, available = model_context(db, partner, public, year)
     version = public_version(db, partner) if public else None
-    return visible_messages(messages(db, chat_room(db, user, partner.id)), available, version)
+    return visible_messages(messages(db, chat_room(db, user, partner.id, year)), available, version)
 
 
 @router.post("/chats/send")
 async def chat_send(data: schemas.ChatInput, user=AUTH, db=DB):
-    if not user.persona:
-        raise HTTPException(409, "先に自分の分身AIを作成してください。")
-    partner = target_for(db, user, data.target or user.id)
-    charge(db, user, "chat")
-    history = messages(db, chat_room(db, user, partner.id))
-    public = partner.id != user.id
-    context, available = model_context(db, partner, public)
-    inputs = ranked_memories(available, data.message)
+    year = data.year
+    if not own_chat_year(db, user, year):
+        raise HTTPException(409, "先に対象年度のプロフィールを保存してください。")
+    public = bool(data.target and data.target != user.id)
+    if public and (PUBLIC_DEPLOYMENT or year != 2026):
+        raise missing()
+    partner = target_for(db, user, data.target) if public else user
+    paid = providers.PERSONA_MODE == "adaption"
+    if not paid:
+        charge(db, user, "chat")
+    history = messages(db, chat_room(db, user, partner.id, year))
+    context, available = model_context(db, partner, public, year)
     version = public_version(db, partner) if public else None
     context_history = visible_messages(history, available, version)[-12:]
+    inputs = ranked_memories(available, data.message, year)
+    if not public and re.match(r"^(その|それ|あの|当時)", data.message.strip()):
+        latest_reply = next((turn for turn in reversed(context_history) if turn["role"] == "ai"), {})
+        previous_ids = {citation["id"] for citation in latest_reply.get("citations", [])}
+        inputs = list({item["id"]: item for item in
+                       [*inputs, *(item for item in available if item["id"] in previous_ids)]}.values())[:4]
     db.commit()
     emotion = await analyze(data.message)
+    if paid:
+        charge(db, user, "chat")
+        reserve_adaption(db)
+        db.commit()
     try:
         result = await reply(context, inputs, context_history, data.message, emotion, chat=True)
     except PROVIDER_ERRORS:
         raise HTTPException(503, "AIの応答を取得できませんでした。時間をおいてお試しください。")
     lock_user(db, user.id)
-    partner = target_for(db, user, partner.id)
-    _, new_items = model_context(db, partner, public)
+    if public:
+        partner = target_for(db, user, partner.id)
+    else:
+        partner = db.get(User, user.id, populate_existing=True)
+        if not partner or not own_chat_year(db, partner, year):
+            raise missing()
+    _, new_items = model_context(db, partner, public, year)
     if public and public_version(db, partner) != version:
         raise HTTPException(409, "分身の公開情報が変更されました。もう一度お試しください。")
-    room = chat_room(db, user, partner.id)
+    room = chat_room(db, user, partner.id, year)
     if not room:
-        room = Room(owner=user.id, target=partner.id)
+        room = Room(owner=user.id, target=partner.id, year=year)
         db.add(room)
         db.flush()
     sent_at = now()
@@ -329,9 +380,11 @@ async def chat_send(data: schemas.ChatInput, user=AUTH, db=DB):
 
 
 @router.delete("/chats", status_code=204)
-def clear_chat(target: str | None = None, user=AUTH, db=DB):
+def clear_chat(target: str | None = None, year: int = Query(2026, ge=1900, le=2100), user=AUTH, db=DB):
+    if target and target != user.id and (PUBLIC_DEPLOYMENT or year != 2026):
+        raise missing()
     lock_user(db, user.id)
-    room = chat_room(db, user, target or user.id)
+    room = chat_room(db, user, target or user.id, year)
     if room:
         db.delete(room)
         db.commit()
@@ -343,7 +396,9 @@ def feedback(item: str, data: schemas.Rating, user=AUTH, db=DB):
     if not record or record.data["role"] != "ai":
         raise missing()
     room = db.get(Room, record.room)
-    partner = target_for(db, user, room.target)
+    if room.target != user.id and PUBLIC_DEPLOYMENT:
+        raise missing()
+    partner = target_for(db, user, room.target) if room.target != user.id else user
     if partner.id != user.id and record.data.get("public_version") != public_version(db, partner):
         raise missing()
     record.data = {**record.data, "rating": data.rating}
@@ -393,6 +448,8 @@ def encounter_list(user=AUTH, db=DB):
 
 @router.post("/encounters/start", status_code=201)
 def encounter_start(data: schemas.StartEncounter, user=AUTH, db=DB):
+    if PUBLIC_DEPLOYMENT:
+        raise HTTPException(503, "公開環境ではAI同士の交流を提供していません。")
     user = lock_user(db, user.id)
     partner = target_for(db, user, data.target, encounter=True)
     existing = db.scalar(select(Encounter).where(Encounter.owner == user.id, Encounter.request_key == data.request_key))
@@ -485,7 +542,7 @@ def stop(item: str, user=AUTH, db=DB):
 
 @router.get("/reports/year")
 def report(user=AUTH, db=DB):
-    records = owned_memories(db, user.id)
+    records = [record for record in owned_memories(db, user.id) if record["date"].startswith("2026-")]
     months = Counter(int(record["date"][5:7]) for record in records)
     keywords = Counter(word.casefold() for record in records
                        for word in re.findall(r"[一-龯]{2,}|[ァ-ヶー]{2,}|[a-zA-Z0-9]{2,}", record["title"]))

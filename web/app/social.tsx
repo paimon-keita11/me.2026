@@ -2,34 +2,33 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, AudioLines, ChevronRight, Compass, MessageCircle, Send, Sparkles, Square, ThumbsDown, ThumbsUp, Trash2, UsersRound } from "lucide-react";
-import { api, ChatMessage, Encounter, errorText, PublicPersona, Section, User } from "./data";
+import { api, ChatMessage, Encounter, errorText, Memory, PublicPersona, Section, User } from "./data";
 import { Issue, LoadState, Modal, Title, useRemote } from "./ui";
 import { Avatar } from "./visuals";
+import type { Snapshot } from "./community";
 
 const time = (date:string) => new Intl.DateTimeFormat("ja-JP",{hour:"2-digit",minute:"2-digit"}).format(new Date(date.endsWith("Z") || /[+-][0-9]{2}:[0-9]{2}$/.test(date) ? date : date + "Z"));
 
-export function Chat({user,target,go,provider}: {user:User; target:PublicPersona|null; go:(page:Section)=>void; provider?:string}) {
-  const query = target ? "?target=" + encodeURIComponent(target.id) : "";
-  const remote = useRemote<ChatMessage[]>("/chats" + query);
+export function Chat({user,year,setYear,items,openMemory,go,provider}: {user:User; year:number; setYear:(value:number)=>void; items:Memory[]; openMemory:(id:string)=>void; go:(page:Section)=>void; provider?:string}) {
+  const query = "?year=" + year;
+  const years = useRemote<number[]>("/community/me");
+  const profile = useRemote<Snapshot>("/community/me/" + year);
+  const future = year > new Date().getFullYear();
+  const remote = useRemote<ChatMessage[]>(future ? null : "/chats" + query);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
-  const name = target?.profile.name || user.profile.name;
+  const name = profile.result?.display_name || user.profile.name;
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   }, [remote.result, pending]);
-  if (!target && !user.persona) return <>
-    <Title label="MY TALK" title="マイトーク" description="記録をひもときながら、2026年の分身と話せます。" />
-    <section className="panel padded empty"><AudioLines size={30} /><p>インタビューを終えると、分身AIと話せるようになります。</p><button className="button primary" onClick={() => go("interview")}>分身AIをつくる <ArrowRight size={17} /></button></section>
-  </>;
-
   async function send(text:string) {
     if (busy || !text.trim()) return;
     setError(""); setBusy(true); setPending(text.trim()); setDraft("");
-    try {remote.setResult(await api<ChatMessage[]>("/chats/send","POST",{target:target?.id || null,message:text.trim()}));}
+    try {remote.setResult(await api<ChatMessage[]>("/chats/send","POST",{year,message:text.trim()}));}
     catch (failure) {setDraft(text); setError(errorText(failure));}
     finally {setPending(""); setBusy(false);}
   }
@@ -41,15 +40,27 @@ export function Chat({user,target,go,provider}: {user:User; target:PublicPersona
     } catch (failure) {setError(errorText(failure));}
   }
   return <>
-    <Title label="MY TALK" title={target ? name + "の分身と話す" : "2026年の自分と話す"} description="記録された思い出や価値観をもとに、分身AIが応答します。" />
-    {!remote.result ? <LoadState issue={remote.issue} retry={remote.retry} /> : <section className="panel chat">
-      <header className="chat-head"><Avatar name={name} image={target?.profile.avatar || (!target ? user.profile.avatar : undefined)} /><div><b>{name}の分身</b><small>{provider === "adaption" ? "2026年の分身AI · Adaption Stack（RAG）" : "2026年の分身AI"}</small></div>
+    <Title label="MY TALK" title={year + "年の自分と話す"} description="その年に記録した経験や価値観をもとに、分身AIが応答します。" />
+    <div className="panel padded community-year">
+      <label>会話する年度<select value={year} disabled={busy} onChange={event => setYear(Number(event.target.value))}>
+        {[...new Set([2026, year, ...(years.result || [])])].sort((a,b) => b-a).map(value => <option key={value} value={value}>{value}年</option>)}
+      </select></label>
+      {years.issue && <LoadState issue={years.issue} retry={years.retry} />}
+    </div>
+    {future ? <section className="panel padded empty"><p>未来の年度はプロフィールを記録できます。</p><button className="button secondary" onClick={() => go("community")}>年度プロフィールを開く</button></section> :
+      !profile.result ? <LoadState issue={profile.issue} retry={profile.retry} /> :
+      !profile.result.id && !(year === 2026 && user.persona) ? <section className="panel padded empty"><AudioLines size={30} /><p>この年度のプロフィールを保存すると、分身AIと話せます。</p><button className="button primary" onClick={() => go("community")}>年度プロフィールを開く <ArrowRight size={17} /></button></section> :
+      !remote.result ? <LoadState issue={remote.issue} retry={remote.retry} /> : <section className="panel chat">
+      <header className="chat-head"><Avatar name={name} image={year === 2026 ? user.profile.avatar : undefined} /><div><b>{name}の分身</b><small>{year}年の分身AI · {provider === "adaption" ? "Adaption Stack（RAG）" : provider === "mock" ? "モック応答" : "AI接続を確認中"}</small></div>
       <button className="icon-button" aria-label="チャット履歴を削除" disabled={busy || !remote.result.length} onClick={() => setClearing(true)}><Trash2 size={19} /></button></header>
       <div className="thread" ref={thread} role="log" aria-label="会話履歴">
-        {!remote.result.length && !pending && <div className="empty"><Sparkles size={26} /><p>どんなことを聞いてみたいですか？</p><button className="button secondary" onClick={() => void send("2026年に挑戦したことを教えて。")}>2026年に挑戦したことを聞く</button></div>}
+        {!remote.result.length && !pending && <div className="empty"><Sparkles size={26} /><p>どんなことを聞いてみたいですか？</p><button className="button secondary" onClick={() => void send(year + "年に挑戦したことを教えて。")}>{year}年に挑戦したことを聞く</button></div>}
         {remote.result.map(item => <div className={"bubble-line " + item.role} key={item.id}>
           <div className="bubble"><small>{item.role === "ai" ? "分身AI" : "あなた"} ・ {time(item.created_at)}</small><p>{item.text}</p>
-            {!!item.citations?.length && <details><summary>参照した思い出</summary>{item.citations.map(citation => <div key={citation.id}>{citation.title}</div>)}</details>}
+            {!!item.citations?.length && <details><summary>回答の根拠</summary>{item.citations.map(citation => {
+              const source = items.find(memory => memory.id === citation.id);
+              return <div key={citation.id}>{source ? <button className="text-link" onClick={() => openMemory(source.id)}>{citation.title} · {source.date}</button> : citation.title}</div>;
+            })}</details>}
             {item.role === "ai" && <div className="rate"><button className="icon-button" aria-pressed={item.rating === "up"} aria-label="役に立った" onClick={() => void rate(item.id,"up")}><ThumbsUp size={15} /></button>
             <button className="icon-button" aria-pressed={item.rating === "down"} aria-label="役に立たなかった" onClick={() => void rate(item.id,"down")}><ThumbsDown size={15} /></button></div>}
           </div></div>)}
@@ -61,7 +72,7 @@ export function Chat({user,target,go,provider}: {user:User; target:PublicPersona
         <button className="button primary" aria-label="送信する" disabled={busy || !draft.trim()}><Send size={17} /> 送信</button>
       </form>
     </section>}
-    {clearing && <Modal title="チャット履歴を削除" close={() => {if (!busy) setClearing(false);}}><p>この分身との会話履歴を削除しますか？</p><Issue message={error} />
+    {clearing && <Modal title="チャット履歴を削除" close={() => {if (!busy) setClearing(false);}}><p>{year}年の会話履歴を削除しますか？</p><Issue message={error} />
       <div className="actions"><button className="button secondary" disabled={busy} onClick={() => setClearing(false)}>キャンセル</button><button className="button danger" disabled={busy} onClick={async () => {
         setBusy(true); setError("");
         try {await api("/chats" + query,"DELETE"); remote.setResult([]); setClearing(false);}

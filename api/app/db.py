@@ -5,7 +5,9 @@ from uuid import uuid4
 from sqlalchemy import JSON, DateTime, ForeignKey, Index, LargeBinary, String, UniqueConstraint, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-URL = os.getenv("DATABASE_URL", "sqlite:///./me2026.db")
+from .deployment import PUBLIC_DEPLOYMENT, public_database_url
+
+URL = public_database_url() if PUBLIC_DEPLOYMENT else os.getenv("DATABASE_URL", "sqlite:///./me2026.db")
 engine = create_engine(URL, hide_parameters=True)
 
 def enable_foreign_keys_on_engine(database):
@@ -65,6 +67,8 @@ class Memory(Record, Owned, Base):
 
 class Room(Record, Owned, Base):
     __tablename__ = "chat_rooms"
+    __table_args__ = (Index("ix_chat_rooms_owner_target_year", "owner", "target", "year"),)
+    year: Mapped[int] = mapped_column(server_default="2026")
     target: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
 
 
@@ -105,6 +109,7 @@ class CommunityProfile(Record, Owned, Base):
                       Index("ix_community_profiles_eligibility", "year", "visible", "recommend"))
     year: Mapped[int]
     data: Mapped[dict] = mapped_column(JSON)
+    # Retained for existing profile records after the questionnaire was retired.
     diagnosis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     visible: Mapped[bool]
     recommend: Mapped[bool]
@@ -128,6 +133,19 @@ class Relationship(Base):
 class Usage(Record, Owned, Base):
     __tablename__ = "usage_logs"
     action: Mapped[str] = mapped_column(String(20))
+
+
+class AdaptionDailyBudget(Base):
+    __tablename__ = "adaption_daily_budget"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    used: Mapped[int]
+
+
+class AdaptionInferenceWindow(Base):
+    __tablename__ = "adaption_inference_window"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reservations: Mapped[list] = mapped_column(JSON)
+    blocked_until: Mapped[float]
 
 
 def get_db():

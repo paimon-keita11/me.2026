@@ -251,9 +251,7 @@ dd { margin-left:0; color:var(--sub); overflow-wrap:anywhere; }
 .community-link { display: flex; align-items: center; gap: 10px; padding: 7px 0; flex-wrap: wrap; }
 .community-link a { display: inline-flex; align-items: center; gap: 5px; color: var(--tint-ink); }
 .community-links { flex-wrap: wrap; }
-.community-diagnosis, .community-public .panel-kicker { margin: 14px 0; }
-.community-score { grid-template-columns: 6rem minmax(0, 1fr) 25px; }
-.community-score progress { width: 100%; accent-color: #635bff; }
+.community-public .panel-kicker { margin: 14px 0; }
 .avatar-studio .form { margin-top: 14px; }
 .avatar-preview { width: 120px; height: 120px; object-fit: cover; border-radius: 16px; background: var(--tint); }
 .avatar-result { display: flex; gap: 14px; align-items: center; margin-top: 18px; }
@@ -263,6 +261,8 @@ dd { margin-left:0; color:var(--sub); overflow-wrap:anywhere; }
 .year-overview .panel-header label { display:flex; gap:8px; align-items:center; }
 .year-overview-grid { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:24px; }
 .year-overview :is(p,dd,small) { overflow-wrap:anywhere; }
+.year-next { align-content:start; }
+.year-profile-avatar { width:min(100%,220px); height:auto; aspect-ratio:1; object-fit:contain; border-radius:20px; background:var(--tint); }
 .year-next ul { padding-inline-start:20px; margin-block:0; }
 .year-next li + li { margin-block-start:8px; }
 .suggestion-reason { display:block; }

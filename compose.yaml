@@ -1,6 +1,8 @@
 services:
   db:
-    image: postgres:16
+    build:
+      context: ./infra/containers
+      dockerfile: postgres.Dockerfile
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-me2026}
       POSTGRES_USER: ${POSTGRES_USER:-me2026}
@@ -25,7 +27,6 @@ services:
       PERFECT_CORP_LIVE_LIMIT: ${PERFECT_CORP_LIVE_LIMIT:-0}
       ADAPTION_API_KEY: ${ADAPTION_API_KEY:-}
       ADAPTION_MODEL: ${ADAPTION_MODEL:-}
-      ADAPTION_PERSONALITY_STACK: ${ADAPTION_PERSONALITY_STACK:-}
       ADAPTION_COMPATIBILITY_STACK: ${ADAPTION_COMPATIBILITY_STACK:-}
       EMOTION_PROVIDER: ${EMOTION_PROVIDER:-mock}
       PERSONA_MODEL_URL: ${PERSONA_MODEL_URL:-}
@@ -35,6 +36,9 @@ services:
       MAX_AI_CONVERSATION_TURNS: ${MAX_AI_CONVERSATION_TURNS:-4}
       AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-30}
       DAILY_AI_REQUEST_LIMIT: ${DAILY_AI_REQUEST_LIMIT:-40}
+      ADAPTION_REQUESTS_PER_MINUTE: ${ADAPTION_REQUESTS_PER_MINUTE:-20}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      ADAPTION_DAILY_REQUEST_LIMIT: ${ADAPTION_DAILY_REQUEST_LIMIT:-100}
       ENABLE_DEMO: ${ENABLE_DEMO:-true}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       WEB_ALLOWED_ORIGINS: "${WEB_ALLOWED_ORIGINS:-http://localhost:${WEB_PORT:-3000},http://127.0.0.1:${WEB_PORT:-3000},http://localhost:${KONG_PORT:-8200},http://127.0.0.1:${KONG_PORT:-8200}}"
@@ -47,7 +51,9 @@ services:
       timeout: 4s
       retries: 12
   gateway:
-    image: kong:3.9
+    build:
+      context: ./infra/containers
+      dockerfile: kong.Dockerfile
     environment:
       KONG_DATABASE: "off"
       KONG_DECLARATIVE_CONFIG: /kong/kong.yaml
