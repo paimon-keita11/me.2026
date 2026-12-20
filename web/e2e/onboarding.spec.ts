@@ -51,7 +51,7 @@ test("new account completes its first time capsule", {tag:"@onboarding"}, async 
   });
   await page.getByLabel(/写真（JPEG/).setInputFiles({name:"synthetic.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")});
   await expect(page.getByAltText("アップロード前の写真プレビュー")).toBeVisible();
-  await page.getByRole("checkbox",{name:/本人の写真を使用/}).check();
+  await page.getByRole("checkbox",{name:/自分の写真を使用し、アバター生成のためにPerfect Corpへ送信することに同意/}).check();
   await page.getByRole("button",{name:"アバターを生成"}).click();
   await expect(page.getByAltText("保存した2026年のアバター")).toBeVisible();
 
@@ -59,6 +59,7 @@ test("new account completes its first time capsule", {tag:"@onboarding"}, async 
   const overview = page.getByRole("region",{name:"あなたの分身プロフィール"});
   await expect(overview).toContainText("初めての読書会");
   await expect(overview).toContainText("デモ画像");
+  await expect(overview.getByAltText("2026年の人物アバター")).toBeVisible();
   await page.getByRole("button",{name:"マイトーク",exact:true}).click();
   await page.getByRole("textbox",{name:"メッセージ",exact:true}).fill("思い出を教えて");
   await page.getByRole("button",{name:"送信する"}).click();
