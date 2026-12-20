@@ -12,7 +12,9 @@
 | 12月20日 | 予備日。修正の再検証、デモ動画と提出物の仕上げ |
 | 12月21日 | 提出。公開環境が用意できない場合はローカルデモの動画と評価結果を添える |
 
-12月16日時点の依頼に従い、本作業は公開直前の準備まで。既定のAWSプロファイルで東京リージョンの稼働中・停止中のEC2とLightsailを読み取り確認し、既存対象は見つからなかった。AWSの新規作成・課金と公開デプロイは未実施。公開時は接続先と、DNSを更新できる既存のホスト名が必要。新規作成を選ぶ場合の候補はLightsail Linux 4GB 1台と付属の固定IPv4。AWS公表価格は月額24米ドル。税や転送超過などは実際の条件を別途確認する。[Lightsail料金表](https://docs.aws.amazon.com/ja_jp/lightsail/latest/userguide/amazon-lightsail-bundles.html) · [固定IPv4](https://docs.aws.amazon.com/lightsail/latest/userguide/understanding-static-ip-addresses-in-amazon-lightsail.html)
+## 現在の公開環境
+
+[審査用デモ](https://me-2026.duckdns.org/welcome)はAWS東京リージョンで稼働中です。EC2、EBS、Elastic IP、Caddyと審査用認証を使用します。接続情報や審査用資格情報は別経路で共有します。構築と終了時の操作は[デプロイ手順](../infrastructure/deploy.md)と[削除手順](../infrastructure/destroy.md)を参照してください。[公開環境の検証](../infrastructure/verify.md) · [3分の発表と実演手順](demo.md)
 
 ## 配置手順
 
